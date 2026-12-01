@@ -31,6 +31,7 @@ export const MIG = 0.00022;            // tons → MIG
 export const CHEM_F = 0.03, SS_F = 0.025;
 
 const isNum = x => typeof x === "number" && Number.isFinite(x);
+const pad2 = n => String(n).padStart(2, "0");
 const r6 = x => Math.round(x * 1e6) / 1e6;
 
 // The calculated columns of the official sheet. Null when the distiller did not run (no hours).
@@ -136,31 +137,7 @@ export function dayRow(unit, date, sheetsByDate, nightByDate){
   return {running, vals, status, night: calc};
 }
 
-/* ---------- zip (read and write) ---------- */
-async function inflate(u8){
-  const ds = new DecompressionStream("deflate-raw");
-  const out = new Response(new Blob([u8]).stream().pipeThrough(ds));
-  return new Uint8Array(await out.arrayBuffer());
-}
-export async function unzip(u8){
-  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-  let eocd = -1;
-  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
-  if (eocd < 0) throw new Error("not a zip file");
-  const count = dv.getUint16(eocd + 10, true); let p = dv.getUint32(eocd + 16, true);
-  const dec = new TextDecoder(), files = [];
-  for (let k = 0; k < count; k++) {
-    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error("bad zip directory");
-    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
-    const nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
-    const name = dec.decode(u8.subarray(p + 46, p + 46 + nlen));
-    const lstart = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
-    const raw = u8.subarray(lstart, lstart + csize);
-    files.push({name, data: method === 0 ? raw.slice() : await inflate(raw)});
-    p += 46 + nlen + xlen + clen;
-  }
-  return files;
-}
+/* ---------- zip ---------- */
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 function crc32(u8){ let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
 export function zip(files){
@@ -186,138 +163,240 @@ export function zip(files){
   return out;
 }
 
-/* ---------- worksheet XML, edited in place so every style, border and colour stays ---------- */
-const xesc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const xun = s => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (m, d) => String.fromCharCode(d)).replace(/&amp;/g, "&");
-const attr = (tag, name) => { const m = new RegExp("\\s" + name + "=\"([^\"]*)\"").exec(tag); return m ? m[1] : null; };
-const numStr = v => { const s = String(Math.round(v * 1e10) / 1e10); return s; };
 
-function parseRows(xml){
-  const a = xml.indexOf("<sheetData"), b = xml.indexOf("</sheetData>");
-  if (a < 0) throw new Error("no sheetData");
-  const open = xml.indexOf(">", a);
-  if (b < 0) {             // <sheetData/>
-    return {head: xml.slice(0, a) + "<sheetData>", tail: "</sheetData>" + xml.slice(open + 1), rows: new Map()};
-  }
-  const body = xml.slice(open + 1, b), rows = new Map();
-  const re = /<row\b[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g; let m;
-  while ((m = re.exec(body))) {
-    const tag = m[0].slice(0, m[0].indexOf(">") + 1).replace(/\/>$/, ">");
-    const r = Number(attr(tag, "r")), cells = new Map();
-    const cre = /<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g; let c;
-    while ((c = cre.exec(m[1] || ""))) { const ref = attr(c[0].slice(0, c[0].indexOf(">") + 1), "r"); cells.set(ref.replace(/\d+/, ""), c[0]); }
-    rows.set(r, {tag, cells});
-  }
-  return {head: xml.slice(0, open + 1), tail: xml.slice(b), rows};
-}
-function writeRows(p){
-  const rs = [...p.rows.keys()].sort((a, b) => a - b);
-  const body = rs.map(r => {
-    const row = p.rows.get(r);
-    const cs = [...row.cells.keys()].sort((a, b) => colNum(a) - colNum(b)).map(k => row.cells.get(k)).join("");
-    return cs ? row.tag + cs + "</row>" : row.tag.replace(/>$/, "/>");
-  }).join("");
-  return p.head + body + p.tail;
-}
-const styleOf = cellXml => cellXml ? attr(cellXml.slice(0, cellXml.indexOf(">") + 1), "s") : null;
-function rowOf(p, r){
-  if (!p.rows.has(r)) p.rows.set(r, {tag: `<row r="${r}">`, cells: new Map()});
-  return p.rows.get(r);
-}
-// value: null (empty, style kept) | number | string | {f, v}
-function setCell(p, col, r, value){
-  const row = rowOf(p, r), old = row.cells.get(col), s = styleOf(old), sa = s ? ` s="${s}"` : "", ref = col + r;
-  if (value === null || value === undefined) { if (old) row.cells.set(col, `<c r="${ref}"${sa}/>`); return; }
-  if (typeof value === "number") return row.cells.set(col, `<c r="${ref}"${sa}><v>${numStr(value)}</v></c>`);
-  if (typeof value === "string") return row.cells.set(col, `<c r="${ref}"${sa} t="inlineStr"><is><t xml:space="preserve">${xesc(value)}</t></is></c>`);
-  const v = value.v;
-  if (typeof v === "string") return row.cells.set(col, `<c r="${ref}"${sa} t="str"><f>${xesc(value.f)}</f><v>${xesc(v)}</v></c>`);
-  return row.cells.set(col, `<c r="${ref}"${sa}><f>${xesc(value.f)}</f>${isNum(v) ? `<v>${numStr(v)}</v>` : ""}</c>`);
-}
-function cellText(cellXml, shared){
-  if (!cellXml) return null;
-  const tag = cellXml.slice(0, cellXml.indexOf(">") + 1), t = attr(tag, "t");
-  if (t === "s") { const m = /<v>(\d+)<\/v>/.exec(cellXml); return m ? shared[Number(m[1])] : null; }
-  if (t === "inlineStr" || t === "str") { const ts = [...cellXml.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map(x => x[1]).join(""); return xun(ts || ((/<v>([\s\S]*?)<\/v>/.exec(cellXml) || [])[1] || "")); }
-  return null;
-}
-function readShared(xml){
-  if (!xml) return [];
-  return [...xml.matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m => xun([...m[1].matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map(x => x[1]).join("")));
-}
-const MONTH_RE = new RegExp("(" + MONTHS.join("|") + ")(\\s*[-–]?\\s*)(\\d{4})", "i");
+/* ---------- the Distiller sheet, built here without a template ---------- */
+// Same layout as the approved file: sheet "24hrs distllers parameters ", 16 tables D1A … D8B one under the other.
+// Each table: the two report lines, the title "Distiller No. D1A NOVEMBER-2026" (column A, rows in HEADER_ROWS),
+// a row of names, a row of units, Summer Design and Winter Design, then the 31 days (date in column A).
+const xesc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
+const numStr = v => String(Math.round(v * 1e10) / 1e10);
+const LT = "Last Stage Brine Temp";
+// [column, name, unit]. Columns whose official name is not known keep their place with an empty head;
+// calculated columns say how they are calculated.
+export const SHEET_COLS = [
+  ["A", "Date", ""],
+  ["B", "GOR", ""],
+  ["C", "Distillate Production", "MIG"],
+  ["D", "Distillate Flow", "T/H"],
+  ["E", "Distillate Temp", "°C"],
+  ["F", "Distillate Conductivity", "µs/cm"],
+  ["G", "", ""],
+  ["H", "", ""],
+  ["I", "L.P Steam 24 hrs (24 × M)", "T"],
+  ["J", "Atomizing Steam", ""],
+  ["K", "Atomizing Steam", ""],
+  ["L", "Desuperheater Spray", "T/H"],
+  ["M", "L.P Steam after Desuperheater", "T/H"],
+  ["N", "Spray + Condensate Return (L + P)", "T/H"],
+  ["O", "Condensate Return Temp", "°C"],
+  ["P", "Condensate Return Flow to Boiler", "T/H"],
+  ["Q", "LP Steam to Brine Heater Temp", "°C"],
+  ["R", "Total Sea Water Flow", "T/H"],
+  ["S", "Sea Water Temp", "°C"],
+  ["T", "Total Sea Water Flow − 1150", "T/H"],
+  ["U", "Heat Rejection Temp", "°C"],
+  ["V", "Heat Rejection Temp", "°C"],
+  ["W", "Heat Rejection Pressure", ""],
+  ["X", "Heat Rejection Pressure", ""],
+  ["Y", "", ""],
+  ["Z", "Make up Flow", "T/H"],
+  ["AA", "Brine Recirculation Flow", "T/H"],
+  ["AB", "Brine Recirc / Distillate (AA / D)", ""],
+  ["AC", "Brine Recirc Pump Discharge Temp", "°C"],
+  ["AD", "Blow Down Flow", "T/H"],
+  ["AE", "TBI", "°C"],
+  ["AF", "TBO", "°C"],
+  ["AG", "Brine Heater Shell Pressure", "BarA"],
+  ["AH", "First Stage Brine Temp (TBO − 2)", "°C"],
+  ["AI", "First Stage Brine Temp − 1", "°C"],
+  ["AJ", "", ""],
+  ["AK", LT, "°C"],
+  ["AL", LT + " − 1.5", "°C"],
+  ["AM", LT + " + 5", "°C"],
+  ["AN", LT + " + 5 − 1", "°C"]
+];
+const FORMULA_COLS = new Set(FORMULAS.map(f => f[0]).concat(["B", "C"]));
+// cell styles (cellXfs index)
+const ST = {ministry:1, report:2, title:3, head:4, unit:5, design:6, designCell:7, date:8, val:9, calc:10, status:11, val3:12, empty:13};
+const STYLES_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+  '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+  '<numFmts count="3"><numFmt numFmtId="164" formatCode="0.00"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/><numFmt numFmtId="166" formatCode="0.000"/></numFmts>' +
+  '<fonts count="6">' +
+    '<font><sz val="10"/><name val="Calibri"/><family val="2"/></font>' +
+    '<font><b/><sz val="14"/><name val="Calibri"/><family val="2"/></font>' +
+    '<font><b/><sz val="12"/><name val="Calibri"/><family val="2"/></font>' +
+    '<font><b/><sz val="9"/><name val="Calibri"/><family val="2"/></font>' +
+    '<font><i/><sz val="9"/><color rgb="FF595959"/><name val="Calibri"/><family val="2"/></font>' +
+    '<font><b/><sz val="10"/><color rgb="FFC00000"/><name val="Calibri"/><family val="2"/></font>' +
+  '</fonts>' +
+  '<fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFF8CBAD"/><bgColor indexed="64"/></patternFill></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/><bgColor indexed="64"/></patternFill></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFF2F2F2"/><bgColor indexed="64"/></patternFill></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFEAF3E3"/><bgColor indexed="64"/></patternFill></fill>' +
+  '</fills>' +
+  '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>' +
+    '<border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><diagonal/></border></borders>' +
+  '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+  '<cellXfs count="14">' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="3" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+    '<xf numFmtId="0" fontId="4" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>' +
+    '<xf numFmtId="164" fontId="0" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>' +
+    '<xf numFmtId="165" fontId="3" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>' +
+    '<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>' +
+    '<xf numFmtId="164" fontId="0" fillId="5" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>' +
+    '<xf numFmtId="0" fontId="5" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>' +
+    '<xf numFmtId="166" fontId="0" fillId="5" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>' +
+  '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 
-// Fills a copy of the approved template with one month. Returns {bytes, report}.
-// sheets: the month's "sheets" documents; night: the month's "night" documents.
-export async function buildDistillerSheet({template, month, sheets, night}){
-  const files = await unzip(template instanceof Uint8Array ? template : new Uint8Array(template));
-  const dec = new TextDecoder(), byName = new Map(files.map(f => [f.name, f]));
-  const text = n => byName.has(n) ? dec.decode(byName.get(n).data) : null;
-  // find the worksheet file of "24hrs distllers parameters "
-  const wb = text("xl/workbook.xml"), rels = text("xl/_rels/workbook.xml.rels");
-  const sm = [...wb.matchAll(/<sheet\b[^>]*\/>/g)].map(m => ({name: xun(attr(m[0], "name") || ""), rid: attr(m[0], "r:id")}));
-  const target = sm.find(s => s.name === SHEET_NAME) || sm.find(s => s.name.trim().toLowerCase().startsWith("24hrs")) || sm[0];
-  const rel = [...rels.matchAll(/<Relationship\b[^>]*\/>/g)].map(m => m[0]).find(r => attr(r, "Id") === target.rid);
-  let path = attr(rel, "Target"); path = path.startsWith("/") ? path.slice(1) : "xl/" + path.replace(/^\.\//, "");
-  const shared = readShared(text("xl/sharedStrings.xml"));
-  const p = parseRows(text(path));
-
+// Builds the month's file. sheets: the month's "sheets" documents; night: its "night" documents. Returns {bytes, report}.
+export function buildDistillerSheet({month, sheets, night}){
   const [Y, M] = month.split("-").map(Number), nd = daysIn(month);
   const sheetsByDate = {}, nightByDate = {};
   for (const d of sheets || []) if (d && typeof d.date === "string" && Number.isInteger(d.g)) (sheetsByDate[d.date] = sheetsByDate[d.date] || {})[d.g] = d;
   for (const d of night || []) if (d && typeof d.date === "string" && (d.dcr === 1 || d.dcr === 2)) (nightByDate[d.date] = nightByDate[d.date] || {})[d.dcr] = d;
-  const report = [];
-  const LAST = colNum("AN");
-
+  const LASTC = SHEET_COLS[SHEET_COLS.length - 1][0];
+  const rows = new Map(), heights = new Map(), merges = [], report = [];
+  const put = (col, r, xml) => { if (!rows.has(r)) rows.set(r, []); rows.get(r).push([colNum(col), xml]); };
+  const cell = (col, r, s, v) => {
+    const ref = col + r;
+    if (v === null || v === undefined || v === "") return put(col, r, `<c r="${ref}" s="${s}"/>`);
+    if (typeof v === "number") return put(col, r, `<c r="${ref}" s="${s}"><v>${numStr(v)}</v></c>`);
+    if (typeof v === "string") return put(col, r, `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xesc(v)}</t></is></c>`);
+    put(col, r, `<c r="${ref}" s="${s}"><f>${xesc(v.f)}</f>${isNum(v.v) ? `<v>${numStr(v.v)}</v>` : ""}</c>`);
+  };
+  const breaks = [];
   UNITS.forEach((unit, k) => {
     const hdr = HEADER_ROWS[k];
-    // title "Distiller No. D1A NOVEMBER-2026" and any other month name in the table head
-    for (let r = hdr - 3; r <= hdr + 3; r++) {
-      const row = p.rows.get(r); if (!row) continue;
-      for (const [col, xml] of row.cells) {
-        const t = cellText(xml, shared);
-        if (t && MONTH_RE.test(t)) setCell(p, col, r, t.replace(MONTH_RE, (m0, mn, sep) => MONTHS[M - 1] + sep + Y));
-      }
+    if (k) breaks.push(hdr - 4);
+    cell("A", hdr - 3, ST.ministry, "MINISTRY OF ELECTRICITY AND WATER"); merges.push(`A${hdr - 3}:${LASTC}${hdr - 3}`);
+    cell("A", hdr - 2, ST.report, "DISTILLERS PERFORMANCE MONTHLY REPORT"); merges.push(`A${hdr - 2}:${LASTC}${hdr - 2}`);
+    cell("A", hdr, ST.title, "Distiller No. " + unit + " " + MONTHS[M - 1] + "-" + Y);
+    for (const c of ["B","C","D","E","F"]) cell(c, hdr, ST.title, "");
+    merges.push(`A${hdr}:F${hdr}`);
+    heights.set(hdr - 3, 20); heights.set(hdr, 18); heights.set(hdr + 1, 48);
+    for (const [col, name, unitTxt] of SHEET_COLS) {
+      cell(col, hdr + 1, ST.head, name);
+      cell(col, hdr + 2, ST.unit, unitTxt);
+      cell(col, hdr + 3, col === "A" ? ST.design : ST.designCell, col === "A" ? "Summer Design" : null);
+      cell(col, hdr + 4, col === "A" ? ST.design : ST.designCell, col === "A" ? "Winter Design" : null);
     }
     for (let day = 1; day <= 31; day++) {
       const r = hdr + 4 + day;
-      // empty the day row (B … AN); styles stay
-      for (let c = 2; c <= LAST; c++) { const col = colName(c); if (p.rows.get(r) && p.rows.get(r).cells.has(col)) setCell(p, col, r, null); }
-      if (day > nd) { setCell(p, "A", r, null); continue; }
-      // date in A: keep its style, write the day of this month
-      const aOld = p.rows.get(r) && p.rows.get(r).cells.get("A");
-      const aIsText = aOld && /t="(s|inlineStr|str)"/.test(aOld.slice(0, aOld.indexOf(">") + 1));
-      if (aIsText) { const t = cellText(aOld, shared) || ""; setCell(p, "A", r, t.replace(/\d{1,2}([\/.-])\d{1,2}\1\d{2,4}/, pad2(day) + "$1" + pad2(M) + "$1" + Y)); }
-      else {
-        // a 31st day missing from a 30-day template takes the date format of the 1st
-        if (!aOld || !/<v>/.test(aOld)) { const first = p.rows.get(hdr + 5) && p.rows.get(hdr + 5).cells.get("A"), fs = styleOf(first); if (fs) rowOf(p, r).cells.set("A", `<c r="A${r}" s="${fs}"/>`); }
-        setCell(p, "A", r, serial(Y, M, day));
-      }
+      if (day > nd) { for (const [col] of SHEET_COLS) cell(col, r, ST.empty, null); continue; }
+      cell("A", r, ST.date, serial(Y, M, day));
       const date = Y + "-" + pad2(M) + "-" + pad2(day);
       const d = dayRow(unit, date, sheetsByDate, nightByDate);
-      if (!d.running) {
-        if (d.status) setCell(p, "C", r, d.status);
-        report.push({unit, date, row: r, status: d.status || ""});
-        continue;
-      }
       const g = Object.assign({}, d.vals);
-      for (const col in d.vals) setCell(p, col, r, d.vals[col]);
-      for (const [col, deps, f, fn] of FORMULAS) {
+      if (d.running) for (const [col, deps, f, fn] of FORMULAS) {
         if (!deps.every(x => isNum(g[x]))) continue;
         const v = fn(g, unit); if (!isNum(v)) continue;
-        g[col] = r6(v); setCell(p, col, r, {f: f(r, unit), v: g[col]});
+        g[col] = r6(v); g["=" + col] = f(r, unit);
       }
-      report.push({unit, date, row: r, vals: g});
+      for (const [col] of SHEET_COLS.slice(1)) {
+        if (!d.running) { cell(col, r, col === "C" && d.status ? ST.status : ST.empty, col === "C" && d.status ? d.status : null); continue; }
+        const v = g[col], s = col === "C" ? ST.val3 : (FORMULA_COLS.has(col) ? ST.calc : ST.val);
+        if (!isNum(v)) { cell(col, r, FORMULA_COLS.has(col) ? ST.calc : ST.empty, null); continue; }
+        cell(col, r, s, g["=" + col] ? {f: g["=" + col], v} : v);
+      }
+      report.push(d.running ? {unit, date, row: r, vals: g} : {unit, date, row: r, status: d.status || ""});
     }
   });
-
-  // write back; Excel recalculates everything when the file opens, and the stored results show before that
-  byName.get(path).data = new TextEncoder().encode(writeRows(p));
-  let out = files.filter(f => f.name !== "xl/calcChain.xml");
-  const fix = (n, fn) => { const f = out.find(x => x.name === n); if (f) f.data = new TextEncoder().encode(fn(dec.decode(f.data))); };
-  fix("[Content_Types].xml", s => s.replace(/<Override[^>]*calcChain[^>]*\/>/g, ""));
-  fix("xl/_rels/workbook.xml.rels", s => s.replace(/<Relationship[^>]*calcChain[^>]*\/>/g, ""));
-  fix("xl/workbook.xml", s => /<calcPr\b/.test(s) ? s.replace(/<calcPr\b([^>]*?)\s*\/>/, (m, a) => "<calcPr" + a.replace(/\s(fullCalcOnLoad|forceFullCalc)="[^"]*"/g, "") + ' fullCalcOnLoad="1"/>') : s.replace(/<\/definedNames>|<\/sheets>(?![\s\S]*<\/definedNames>)/, m => m + '<calcPr fullCalcOnLoad="1"/>'));
-  return {bytes: zip(out), report};
+  const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const P = "http://schemas.openxmlformats.org/package/2006/relationships";
+  const XMLH = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const widths = SHEET_COLS.map(([col]) => col === "A" ? 13 : 11);
+  let ws = XMLH + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${R}">` +
+    `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>` +
+    `<sheetViews><sheetView workbookViewId="0" zoomScale="85"><pane xSplit="1" topLeftCell="B1" activePane="topRight" state="frozen"/></sheetView></sheetViews>` +
+    `<sheetFormatPr defaultRowHeight="14"/>` +
+    `<cols>` + widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("") + `</cols><sheetData>`;
+  for (const r of [...rows.keys()].sort((a, b) => a - b)) {
+    const ht = heights.get(r);
+    ws += `<row r="${r}"${ht ? ` ht="${ht}" customHeight="1"` : ""}>` + rows.get(r).sort((a, b) => a[0] - b[0]).map(x => x[1]).join("") + `</row>`;
+  }
+  ws += `</sheetData><mergeCells count="${merges.length}">` + merges.map(m => `<mergeCell ref="${m}"/>`).join("") + `</mergeCells>` +
+    `<pageMargins left="0.25" right="0.25" top="0.4" bottom="0.4" header="0.2" footer="0.2"/>` +
+    `<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>` +
+    `<rowBreaks count="${breaks.length}" manualBreakCount="${breaks.length}">` + breaks.map(b => `<brk id="${b}" max="16383" man="1"/>`).join("") + `</rowBreaks></worksheet>`;
+  const name = xesc(SHEET_NAME);
+  const files = [
+    {name: "[Content_Types].xml", data: XMLH + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`},
+    {name: "_rels/.rels", data: XMLH + `<Relationships xmlns="${P}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`},
+    {name: "xl/workbook.xml", data: XMLH + `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${R}"><bookViews><workbookView/></bookViews><sheets><sheet name="${name}" sheetId="1" r:id="rId1"/></sheets>` +
+      `<definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">'${name}'!$A:$A</definedName></definedNames><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`},
+    {name: "xl/_rels/workbook.xml.rels", data: XMLH + `<Relationships xmlns="${P}"><Relationship Id="rId1" Type="${R}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${R}/styles" Target="styles.xml"/></Relationships>`},
+    {name: "xl/styles.xml", data: STYLES_XML},
+    {name: "xl/worksheets/sheet1.xml", data: ws}
+  ];
+  return {bytes: zip(files), report};
 }
-const pad2 = n => String(n).padStart(2, "0");
+
+/* ---------- archive: one saved copy per month ---------- */
+// A month's documents are kept as gzip + base64 text, cut into parts small enough for one Firestore document each.
+export const ARCH_PART = 700000;
+// Firestore times become plain milliseconds.
+export function plainMs(x){
+  if (x === null || typeof x !== "object") return x;
+  if (typeof x.toMillis === "function") return x.toMillis();
+  if (Array.isArray(x)) return x.map(plainMs);
+  const o = {}; for (const k in x) o[k] = plainMs(x[k]); return o;
+}
+const b64 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+const unb64 = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+async function pipe(u8, stream){ return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(stream)).arrayBuffer()); }
+export async function packMonth(obj){
+  const text = await pipe(new TextEncoder().encode(JSON.stringify(plainMs(obj))), new CompressionStream("gzip"));
+  const s = b64(text), parts = [];
+  for (let i = 0; i < s.length; i += ARCH_PART) parts.push(s.slice(i, i + ARCH_PART));
+  return parts.length ? parts : [""];
+}
+export async function unpackMonth(parts){
+  const u8 = unb64(parts.join(""));
+  return JSON.parse(new TextDecoder().decode(await pipe(u8, new DecompressionStream("gzip"))));
+}
+// A short fingerprint of a month's data: tells whether the live readings still match the saved copy.
+export function fingerprint(obj){
+  const s = JSON.stringify(sortKeys(plainMs(obj)));
+  let h1 = 0x811c9dc5, h2 = 0;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619) >>> 0; h2 = (h2 * 31 + c) >>> 0; }
+  return h1.toString(36) + h2.toString(36) + s.length.toString(36);
+}
+function sortKeys(x){
+  if (Array.isArray(x)) return x.map(sortKeys);
+  if (x && typeof x === "object") { const o = {}; for (const k of Object.keys(x).sort()) o[k] = sortKeys(x[k]); return o; }
+  return x;
+}
+// How full each day of the month is: readings[date][unit] = number of times recorded (0 … 6), night[date][unit] = true.
+export function monthCoverage(month, sheets, night){
+  const nd = daysIn(month), out = {days: [], readings: {}, night: {}, total: 0};
+  for (let d = 1; d <= nd; d++) { const date = month + "-" + pad2(d); out.days.push(date); out.readings[date] = {}; out.night[date] = {}; }
+  for (const s of sheets || []) {
+    if (!s || !out.readings[s.date] || !s.u || typeof s.u !== "object") continue;
+    for (const u in s.u) { const e = s.u[u]; if (!UNITS.includes(u) || !e || typeof e !== "object") continue;
+      const n = SLOTS.filter(sl => e[sl] && typeof e[sl] === "object").length; out.readings[s.date][u] = n; out.total += n; }
+  }
+  for (const x of night || []) {
+    if (!x || !out.night[x.date] || !x.u || typeof x.u !== "object") continue;
+    for (const u in x.u) if (UNITS.includes(u) && x.u[u] && x.u[u].v && NIGHT_KEYS.some(k => isNum(x.u[u].v[k]))) out.night[x.date][u] = true;
+  }
+  return out;
+}
+
+/* ---------- edit log ---------- */
+// What changed between the values the form opened with and what is stored now: only numbers that were
+// already there and became something else (or were cleared). New readings are not edits.
+export function changes(before, after, keys){
+  const ch = [];
+  for (const k of keys) {
+    const a = before ? before[k] : null, b = after ? after[k] : null;
+    if (isNum(a) && !(isNum(b) && Math.abs(a - b) < 1e-9)) ch.push({k: String(k), a, b: isNum(b) ? b : null});
+  }
+  return ch;
+}

@@ -29,7 +29,7 @@ button:disabled{opacity:.6}
 <script type="module">
 const SDK = "https://www.gstatic.com/firebasejs/12.0.0/";
 const CFG = window.DCR_CONFIG || {}, DOMAIN = String(CFG.accountDomain || "dcr-log.example").toLowerCase();
-const COLS = ["sheets", "stamps", "night", "sup", "config"];   // live (who is signed in) is not data
+const COLS = ["sheets", "stamps", "night", "sup", "config", "archive", "log"];   // live (who is signed in) is not data; archiveParts is a packed copy of the same readings
 const $ = id => document.getElementById(id), say = t => { $("msg").textContent = t; };
 function plain(x){
   if (x === null || typeof x !== "object") return x;
@@ -53,7 +53,7 @@ $("go").addEventListener("click", async () => {
     for (const c of COLS) {
       const docs = {};
       try { const snap = await FB.getDocs(FB.collection(db, c)); snap.forEach(d => { docs[d.id] = plain(d.data()); n++; }); }
-      catch (e) { if (c === "sheets" || c === "config") throw e; }       // night and sup do not exist before the update
+      catch (e) { if (c === "sheets" || c === "config") throw e; }
       out.collections[c] = docs;
     }
     const d = new Date(), p = x => String(x).padStart(2, "0");
@@ -62,6 +62,8 @@ $("go").addEventListener("click", async () => {
     a.download = "Reading-backup-" + d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + ".json";
     document.body.appendChild(a); a.click(); a.remove();
     say("نزل الملف: " + Object.keys(out.collections.sheets).length + " ورقة، " + n + " مستند. احفظه بمكان آمن.");
+    // the weekly reminder in the app counts from here
+    await FB.setDoc(FB.doc(db, "config", "main"), {lastBackup: FB.serverTimestamp()}, {merge: true}).catch(() => {});
     await FB.signOut(auth).catch(() => {});
   } catch (e) {
     const c = (e && e.code) || "";

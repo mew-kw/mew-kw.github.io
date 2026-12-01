@@ -10,7 +10,7 @@
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js" crossorigin>
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js" crossorigin>
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.0.0/firebase-app-check.js" crossorigin>
-<link rel="modulepreload" href="distiller.js?v=20261201b">
+<link rel="modulepreload" href="distiller.js?v=20261201c">
 <link rel="preconnect" href="https://firestore.googleapis.com">
 <link rel="preconnect" href="https://identitytoolkit.googleapis.com">
 <link rel="preconnect" href="https://securetoken.googleapis.com">
@@ -248,6 +248,26 @@ body[data-role="shift"] .pick{grid-template-columns:1fr 1fr}
 .credit .rc{display:block;font-size:.625rem;opacity:.8}
 .credit a{color:inherit}
 .grecaptcha-badge{visibility:hidden}
+.tabs{overflow-x:auto;scrollbar-width:none} .tabs button{white-space:nowrap}
+.bkcard{border-color:var(--warn);background:var(--warn-soft)}
+/* archive */
+.mgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.mcard{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--paper);min-width:0}
+.mcard.saved{border-color:var(--ok);background:var(--ok-soft)}
+.mcard.open{outline:3px solid var(--accent);outline-offset:1px}
+.mcard.future{opacity:.5}
+.mcard h3{margin:0;font-family:var(--font-num);font-size:.9375rem}
+.mcard .ms{font-size:.75rem;color:var(--muted);direction:rtl;text-align:right;min-height:2.4em}
+.mcard .mb{display:flex;gap:6px;flex-wrap:wrap}
+.mcard .mb button{min-height:36px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:.8125rem}
+.mcov td{min-width:44px;padding:4px 2px} .mcov td.full{background:var(--ok-soft)} .mcov td.part{background:var(--warn-soft)} .mcov td.none{color:var(--muted)}
+.mcov .nd{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ok);margin-left:3px;vertical-align:middle}
+/* edit log */
+#seg-logmode button{flex:1 0 auto;padding:0 12px}
+.logt details summary{cursor:pointer} .logt details div{font-size:.75rem;color:var(--muted);text-align:left;white-space:normal;max-width:340px}
+.logt td,.logt th{font-size:.8125rem} .logt .old{color:var(--bad)} .logt .new{color:var(--ok);font-weight:600} .logt td.it{text-align:left;font-family:var(--font-ui)}
+@media (max-width:980px){ .mgrid{grid-template-columns:repeat(3,minmax(0,1fr))} }
+@media (max-width:760px){ .mgrid{grid-template-columns:1fr 1fr} .tabs button{flex:0 0 auto;padding:0 12px} }
 /* what the signed-in shift may change right now */
 .matrix td.mine,.sheet td.mine,.sheet thead th.mine{background:var(--ok-soft)}
 body[data-role="shift"] .dcrs{grid-template-columns:1fr}
@@ -351,6 +371,8 @@ form.ro .num-in{background:transparent;border-style:dashed}
         <button type="button" role="tab" id="tab-night" aria-controls="view-night" aria-selected="false" dir="ltr">Night Reading</button>
         <button type="button" role="tab" id="tab-review" aria-controls="view-review" aria-selected="false">الداشبورد</button>
         <button type="button" role="tab" id="tab-sup" aria-controls="view-sup" aria-selected="false" hidden>قراءات المشرف</button>
+        <button type="button" role="tab" id="tab-arch" aria-controls="view-arch" aria-selected="false" hidden>الأرشيف</button>
+        <button type="button" role="tab" id="tab-log" aria-controls="view-log" aria-selected="false" hidden>سجل التعديلات</button>
       </div>
     </div>
 
@@ -441,10 +463,51 @@ form.ro .num-in{background:transparent;border-style:dashed}
       </div>
     </section>
 
+    <section class="view" id="view-arch" role="tabpanel" aria-labelledby="tab-arch" hidden>
+      <div class="card">
+        <div class="cardhead">
+          <h2>الأرشيف <span dir="ltr" id="ar-year"></span></h2>
+          <div class="exports">
+            <button type="button" class="icon" id="ar-prev" aria-label="السنة السابقة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+            <button type="button" class="icon" id="ar-next" aria-label="السنة التالية"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+          </div>
+        </div>
+        <p class="hint">كل شهر له نسخة محفوظة بروحها بقاعدة البيانات. الشهر اللي يخلص ينحفظ لحاله، وإذا تعدلت قراءاته بعدين تتحدث نسخته. افتح أي شهر تشوف أيامه وتنزل ملفاته.</p>
+        <p class="hint" id="ar-bk"></p>
+        <div class="mgrid" id="ar-grid" dir="ltr"></div>
+      </div>
+      <div class="card" id="ar-month" hidden>
+        <div class="cardhead"><h2>شهر <span dir="ltr" id="am-name"></span></h2><span class="count" id="am-count" dir="ltr"></span></div>
+        <p class="hint" id="am-src"></p>
+        <div class="exports">
+          <button type="button" class="ghost" id="am-xlsx">Excel الشهر</button>
+          <button type="button" class="ghost" id="am-dist" dir="ltr">Distiller sheet</button>
+          <button type="button" class="ghost" id="am-json">ملف الشهر (نسخة)</button>
+          <button type="button" class="ghost" id="am-save">تحديث النسخة المحفوظة</button>
+          <span class="fmsg" id="am-msg" role="status"></span>
+        </div>
+        <p class="hint">الرقم بكل خانة هو عدد القراءات المسجلة من 6 لهاليوم، والنقطة الخضرا يعني Night Reading انسجلت. اضغط التاريخ يفتح ورقته بالداشبورد.</p>
+        <div class="scroller"><table class="week mcov" id="am-table"></table></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-log" role="tabpanel" aria-labelledby="tab-log" hidden>
+      <div class="card">
+        <div class="cardhead"><h2>سجل التعديلات</h2><div class="seg sm" id="seg-logmode" role="group" aria-label="العرض"></div></div>
+        <p class="hint">كل تعديل على قراءة كانت مسجلة: مين عدلها ومتى، ومن كم لكم. القراءة الجديدة ما تنحسب تعديل. للمشرف بس.</p>
+        <div class="exports"><button type="button" class="ghost sm" id="log-refresh">تحديث</button><span class="fmsg note" id="log-msg" role="status"></span></div>
+        <div class="scroller"><table class="logt" id="log-table"></table></div>
+      </div>
+    </section>
+
     <section class="view" id="view-review" role="tabpanel" aria-labelledby="tab-review" hidden>
       <div class="card monthly" id="monthly" hidden>
         <div><h2>قراءات شهر <span dir="ltr" id="mo-name"></span> اكتملت</h2><p class="hint" id="mo-msg">نزّل ملف Excel واحفظه عندك. التنبيه يختفي بعد التنزيل.</p></div>
         <button type="button" class="primary" id="mo-get">تنزيل Excel الشهر</button>
+      </div>
+      <div class="card monthly bkcard" id="bkcard" hidden>
+        <div><h2>وقت النسخة الاحتياطية</h2><p class="hint" id="bk-msg"></p></div>
+        <button type="button" class="primary" id="bk-get">تنزيل النسخة الحين</button>
       </div>
       <div class="tiles" id="tiles"></div>
       <div class="card">
@@ -480,7 +543,7 @@ form.ro .num-in{background:transparent;border-style:dashed}
 
 <script src="config.js?v=20261201b"></script>
 <script type="module">
-import {NIGHT_FIELDS, nightCalc, nightTotal, cleanNight, buildDistillerSheet, sheetFileName} from "./distiller.js?v=20261201b";
+import {NIGHT_FIELDS, NIGHT_KEYS, nightCalc, nightTotal, cleanNight, buildDistillerSheet, sheetFileName, packMonth, unpackMonth, fingerprint, monthCoverage, changes, plainMs} from "./distiller.js?v=20261201c";
 /* ---------- the sheet ---------- */
 // [Sl.#, description, unit, fixed decimals]
 const ITEMS = [
@@ -562,9 +625,11 @@ const DOMAIN = String(CFG.accountDomain || "dcr-log.example").toLowerCase();
 const SDK = "https://www.gstatic.com/firebasejs/12.0.0/";
 const S = {
   view:"entry", date:"", shift:null, slot:"0800", unit:"D1A", group:0, role:null, dcr:1, acc:"A", accDcr:1, loginMsg:"", fatal:"", ended:false,
-  cfg:{exported:"", nightFrom:null, nightTo:null}, monthly:"", pw:{acc:"A", dcr:1},
+  cfg:{exported:"", nightFrom:null, nightTo:null, lastBackup:null}, monthly:"", pw:{acc:"A", dcr:1},
   night:{docs:{}, loaded:false, unit:"D1A", dirty:false, swiDirty:false, saving:false, rev:0, key:"", filledFor:""},
   sup:{docs:{}, dcr:1},
+  arch:{year:0, meta:{}, loaded:false, open:"", data:null, src:"", live:null, busy:false},
+  log:{mode:"date", rows:[], busy:false},
   ctx:{cur:"", period:"", date:""},
   docs:{}, stamps:{}, loaded:false, stale:false, failed:"", week:{key:"", by:{}},
   form:{dirty:false, swtDirty:false, saving:false, st:"run", rev:0, key:"", filledFor:""}
@@ -633,7 +698,7 @@ function defaultSlot(period, c){
 function cleanCfg(x){
   const mn = k => x && Number.isInteger(x[k]) && x[k] >= 0 && x[k] < 1440 ? x[k] : null;
   return {exported: x && typeof x.exported === "string" && /^\d{4}-\d{2}$/.test(x.exported) ? x.exported : "",
-          nightFrom: mn("nightFrom"), nightTo: mn("nightTo")};
+          nightFrom: mn("nightFrom"), nightTo: mn("nightTo"), lastBackup: x ? msOf(x.lastBackup) : null};
 }
 const hm = ms => { const d = new Date(ms); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
 const hms = ms => hm(ms) + ":" + pad(new Date(ms).getSeconds());
@@ -766,6 +831,7 @@ function fillForm(){
   $("swt").value = fmt(swtIn(S.docs, g)); $("swt").classList.remove("bad");
   $("swtg").textContent = "sheet " + GROUP_LABEL[g];
   S.form.dirty = false; S.form.swtDirty = false;
+  logBase("form", e ? e.v : null, swtIn(S.docs, g));
   S.form.key = S.date + "|" + S.unit + "|" + S.slot; S.form.filledFor = S.form.key + "|" + (S.loaded ? 1 : 0);
   $("fh-unit").textContent = S.unit; $("fh-slot").textContent = SLOT_LABEL[S.slot];
   resetDel(); renderStatus(); renderPrev(); renderMeta();
@@ -840,7 +906,7 @@ function renderSheet(){
     (anyIdle ? foot("Status", e => e ? STATUS_EN[e.st] : "") : "") + `</tfoot>`;
   $("sheet").innerHTML = h;
 }
-function renderReview(){ renderTiles(); renderMatrix(); renderSheet(); renderWeek(); renderRota(); if (S.role === "admin") renderDistBtn(); }
+function renderReview(){ renderBackupNote(); renderTiles(); renderMatrix(); renderSheet(); renderWeek(); renderRota(); if (S.role === "admin") renderDistBtn(); }
 
 /* ---------- Excel (.xlsx written here, no outside library) ---------- */
 const colName = i => { let s = ""; i++; while (i > 0) { const r = (i - 1) % 26; s = String.fromCharCode(65 + r) + s; i = Math.floor((i - 1) / 26); } return s; };
@@ -960,11 +1026,11 @@ function monthBook(list){
   });
 }
 function xmsg(t, good){ const el = $("xmsg"); el.textContent = t || ""; el.classList.toggle("good", !!good); }
-function download(filename, u8){
-  const url = URL.createObjectURL(new Blob([u8], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+function download(filename, u8, say, type){
+  const url = URL.createObjectURL(new Blob([u8], {type: type || "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
   const a = document.createElement("a"); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
-  xmsg("نزل الملف: " + filename, true);
+  if (say) say("نزل الملف: " + filename); else xmsg("نزل الملف: " + filename, true);
 }
 function exportDay(){ xmsg(""); download("Reading-" + S.date + ".xlsx", makeXlsx(dayBook(S.date, S.docs))); }
 // Builds and downloads one month's workbook; false when that month has no readings.
@@ -1046,6 +1112,7 @@ function stopData(){
   for (const u of [unsub, unsubCfg, unsubSt, unsubN, unsubSup]) { if (u) { try { u(); } catch (e) {} } }
   unsub = null; unsubCfg = null; unsubSt = null; unsubN = null; unsubSup = null; clearTimeout(staleT); staleT = 0;
   S.night.docs = {}; S.night.loaded = false; S.night.dirty = false; S.night.swiDirty = false; S.sup.docs = {};
+  S.cfgLoaded = false; S.arch = {year:0, meta:{}, loaded:false, open:"", data:null, src:"", live:null, busy:false}; S.log.rows = [];
   S.docs = {}; S.stamps = {}; S.loaded = false; S.stale = false; S.failed = ""; S.ended = false; S.week = {key:"", by:{}}; S.monthly = ""; monthlyFor = "";
 }
 // The times a shift pressed "حفظ" on its last distiller. Only the admin can read them.
@@ -1088,10 +1155,10 @@ function subscribe(){
 function subscribeCfg(){
   if (unsubCfg) { try { unsubCfg(); } catch (e) {} }
   unsubCfg = FB.onSnapshot(FB.doc(db, "config", "main"), snap => {
-    S.cfg = cleanCfg(snap.exists() ? snap.data() : null);
+    S.cfg = cleanCfg(snap.exists() ? snap.data() : null); S.cfgLoaded = true;
     if (S.role === "admin" && S.date) renderDate();
     if (S.view === "night") renderNight();
-    checkMonthly();
+    checkMonthly(); renderBackupNote();
   }, () => {});
 }
 function onData(){
@@ -1207,7 +1274,10 @@ async function doSave(){
   setSaving(true); stat("يحفظ…", "note");
   try {
     // merge: only this distiller and time are written, so two people saving on one sheet never overwrite each other
-    const how = await commit(safeSet("sheets", sheetId(date, g), data, "sheets|" + date + "|" + unit + "|" + slot + (data.u ? "" : "|swt")));
+    const p = safeSet("sheets", sheetId(date, g), data, "sheets|" + date + "|" + unit + "|" + slot + (data.u ? "" : "|swt"));
+    logWrite("form", {kind:"sheet", date, unit, slot, s:S.shift},
+      (data.u ? changes(LOGB.form.v, f.v, ITEMS.map(it => it[0])) : []).concat("swt" in data ? changes({swt:LOGB.form.swt}, {swt:f.sw}, ["swt"]) : []), key);
+    const how = await commit(p);
     if (S.form.key === key) {
       if (S.form.rev === rev) { S.form.dirty = false; S.form.swtDirty = false; }
       stat(how === "ok" ? "انحفظت " + unit + " الساعة " + SLOT_LABEL[slot] + " ✓" : "انحفظت على الجهاز، وبترتفع أول ما يرجع النت.", "good");
@@ -1257,7 +1327,9 @@ async function onDelete(){
   safeDrop("sheets|" + date + "|" + unit + "|" + slot);
   setSaving(true);
   try {
+    const old = entryOf(unit, slot);
     await commit(FB.setDoc(FB.doc(db, "sheets", sheetId(date, g)), {date, month:monthOf(date), g, u:{[unit]:{[slot]:FB.deleteField()}}}, {merge:true}));
+    if (old) logOnce({kind:"del", date, unit, slot, s:old.s}, changes(old.v, null, ITEMS.map(it => it[0])));
     S.form.dirty = false; S.form.swtDirty = false; S.form.saving = false;
     toast("انمسحت قراءة " + unit + " الساعة " + SLOT_LABEL[slot]); onData();
   } catch (err) { stat(errText(err), "bad"); }
@@ -1285,6 +1357,7 @@ async function pickDate(d, force){
   S.date = d; S.form.dirty = false; S.form.swtDirty = false; stat(AUTO_NOTE, "note");
   autoShift(); renderDate(); renderSegs(); subscribe();
   if (S.view === "review") loadWeek();
+  if (S.view === "log" && S.log.mode === "date") { renderLog(); loadLog(); }
 }
 // For a shift account the period and the sheet date follow the clock; only the reading time is chosen.
 // When the shift's duty time is over (shift schedule), it is signed out.
@@ -1323,18 +1396,20 @@ async function endShift(){
     await signOutNow();
   } finally { ending = false; }
 }
-const VIEWS = ["entry", "night", "review", "sup"];
+const VIEWS = ["entry", "night", "review", "sup", "arch", "log"];
 async function setView(v){
-  if (v === "sup" && S.role !== "admin") v = "review";
+  if ((v === "sup" || v === "arch" || v === "log") && S.role !== "admin") v = "review";
   if (v !== S.view && S.view === "night" && !(await nightLeave())) return;
   if (v !== S.view && S.view === "entry" && !(await leave())) return;
   S.view = v;
   for (const k of VIEWS) { $("view-" + k).hidden = v !== k; $("tab-" + k).setAttribute("aria-selected", v === k); }
   const fixed = S.role === "shift" && (v === "entry" || v === "night");
-  $("datebox").hidden = fixed; $("ctxline").hidden = !fixed;
+  $("datebox").hidden = fixed || v === "arch"; $("ctxline").hidden = !fixed;
   if (v === "review") { renderReview(); loadWeek(); }
   else if (v === "night") { if (S.role === "shift") applyClock(true); renderNight(true); }
   else if (v === "sup") renderSup(true);
+  else if (v === "arch") { const y = Number(todaySheet().slice(0, 4)); if (!S.arch.year) S.arch.year = y; if (!S.arch.loaded) loadArchive(); renderArchive(); }
+  else if (v === "log") { renderLog(); loadLog(); }
   else if (S.role === "shift") applyClock(true);
 }
 
@@ -1416,7 +1491,9 @@ function fillNight(){
   $("n-swi").classList.remove("bad");
   $("n-form").classList.toggle("ro", ro);
   $("n-unit").textContent = unit;
-  N.dirty = false; N.swiDirty = false; N.key = S.date + "|" + unit; N.filledFor = N.key + "|" + (N.loaded ? 1 : 0);
+  N.dirty = false; N.swiDirty = false;
+  logBase("night", e ? e.v : null, sw.own);
+  N.key = S.date + "|" + unit; N.filledFor = N.key + "|" + (N.loaded ? 1 : 0);
   renderNightCalc(e ? e.v : null); renderNightMeta();
 }
 function renderNightMeta(){
@@ -1512,6 +1589,8 @@ async function nightDoSave(){
   if (N.swiDirty && !(N.dirty && swiDcr === dcrOf(unit)))
     jobs.push(safeSet("night", date + "_" + swiDcr, {date, month:monthOf(date), dcr:swiDcr, swi:f.swi}, "night|" + date + "|swi" + swiDcr));
   if (!jobs.length) return "empty";
+  logWrite("night", {kind:"night", date, unit, slot:"", s: S.role === "admin" ? rotaShift(date, "n") : S.shift},
+    (N.dirty ? changes(LOGB.night.v, f.v, NIGHT_KEYS) : []).concat(N.swiDirty ? changes({swi:LOGB.night.swt}, {swi:f.swi}, ["swi"]) : []), key);
   N.saving = true;
   try {
     const how = await commit(Promise.all(jobs));
@@ -1650,31 +1729,31 @@ function wireSup(){
 }
 
 /* ---------- the monthly Distiller sheet (admin) ---------- */
-// Filled into a copy of the approved template (templates/distiller-template.xlsx), so fonts, colours
-// and borders stay exactly as they are. Formulas are written with their results already in place.
-const TEMPLATE_URL = "templates/distiller-template.xlsx";
+// Built here from the readings, without a template: same tables, rows, columns and formulas as the approved file.
 async function monthDocs(col, month){
   const list = []; const snap = await FB.getDocs(FB.query(FB.collection(db, col), FB.where("month", "==", month)));
   snap.forEach(d => { const x = d.data(); if (x) list.push(x); }); return list;
 }
 function renderDistBtn(){ if (S.date) $("x-dist").textContent = sheetFileName(monthOf(S.date)).replace(/\.xlsx$/, ""); }
+function distFile(month, data){
+  const out = buildDistillerSheet({month, sheets:data.sheets, night:data.night});
+  download(sheetFileName(month), out.bytes);
+}
 async function exportDistiller(){
   if (!db || S.role !== "admin") return;
   const btn = $("x-dist"), month = monthOf(S.date); btn.disabled = true; xmsg("يجهز الملف…");
   try {
-    const res = await fetch(TEMPLATE_URL, {cache:"no-cache"});
-    if (!res.ok) { xmsg("قالب Distiller sheet مو مرفوع للحين (templates/distiller-template.xlsx)."); return; }
-    const template = new Uint8Array(await res.arrayBuffer());
-    const [sheets, night] = await Promise.all([monthDocs("sheets", month), monthDocs("night", month)]);
-    const out = await buildDistillerSheet({template, month, sheets, night});
-    download(sheetFileName(month), out.bytes);
+    const data = await monthData(month);
+    if (!data.sheets.length && !data.night.length) { xmsg("ما في قراءات مسجلة بهالشهر."); return; }
+    distFile(month, data);
   } catch (err) { console.error(err); xmsg("ما قدرنا نجهز Distiller sheet. جرّب مرة ثانية."); }
   finally { btn.disabled = false; }
 }
 
 /* ---------- backup (admin) ---------- */
 // Every stored document, as one JSON file. Times are written as milliseconds.
-const BACKUP_COLS = ["sheets", "stamps", "night", "sup", "config"];
+// archiveParts are not in it: they are a packed copy of the same readings.
+const BACKUP_COLS = ["sheets", "stamps", "night", "sup", "config", "archive", "log"];
 function plain(x){
   if (x === null || typeof x !== "object") return x;
   if (typeof x.toMillis === "function") return {_ms: x.toMillis()};
@@ -1683,19 +1762,256 @@ function plain(x){
 }
 async function exportBackup(){
   if (!db || S.role !== "admin") return;
-  const btn = $("x-backup"); btn.disabled = true; xmsg("يجهز النسخة…");
+  const btn = $("x-backup"); btn.disabled = true; xmsg("يجهز النسخة…"); $("bk-get").disabled = true;
   try {
     const out = {app:"Reading", at:new Date().toISOString(), collections:{}};
     for (const c of BACKUP_COLS) {
-      const snap = await FB.getDocs(FB.collection(db, c)); const docs = {};
-      snap.forEach(d => { docs[d.id] = plain(d.data()); }); out.collections[c] = docs;
+      const docs = {};
+      try { const snap = await FB.getDocs(FB.collection(db, c)); snap.forEach(d => { docs[d.id] = plain(d.data()); }); }
+      catch (e) { if (c === "sheets" || c === "night" || c === "config") throw e; }
+      out.collections[c] = docs;
     }
     const url = URL.createObjectURL(new Blob([JSON.stringify(out)], {type:"application/json"}));
     const a = document.createElement("a"); a.href = url; a.download = "Reading-backup-" + ymd(new Date()) + ".json"; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
     xmsg("نزلت النسخة الاحتياطية: " + Object.keys(out.collections.sheets).length + " ورقة.", true);
-  } catch (err) { xmsg("ما قدرنا نسوي النسخة. جرّب مرة ثانية."); }
-  finally { btn.disabled = false; }
+    S.cfg.lastBackup = Date.now(); renderBackupNote(); $("bk-msg").textContent = "";
+    commit(FB.setDoc(FB.doc(db, "config", "main"), {lastBackup: FB.serverTimestamp()}, {merge:true})).catch(() => {});
+    return true;
+  } catch (err) { xmsg("ما قدرنا نسوي النسخة. جرّب مرة ثانية."); $("bk-msg").textContent = "ما قدرنا نسوي النسخة. جرّب مرة ثانية."; return false; }
+  finally { btn.disabled = false; $("bk-get").disabled = false; }
+}
+
+/* ---------- edit log (written by every account, read by the admin only) ---------- */
+// log/<id> = {date, month, kind: sheet | night | del, unit, slot, ch:[{k, a: before, b: after}], by, s, t0, at}
+// The form remembers the values it opened with; while the same form stays open, later saves update the same
+// entry, so one sitting of typing is one line per box: from what was there to what is there now.
+const LOGB = {form:{v:null, swt:null, id:"", t:0}, night:{v:null, swt:null, id:"", t:0}};
+const myAcct = () => S.role === "admin" ? "admin" : S.dcr + String(S.shift || "").toLowerCase();
+function logBase(which, v, swt){ LOGB[which] = {v: v ? Object.assign({}, v) : null, swt: isNum(swt) ? swt : null, id:"", t:0}; }
+const newLogId = () => SID + "-" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+function logPut(id, create, info, ch){
+  const data = {date:info.date, month:monthOf(info.date), kind:info.kind, unit:info.unit, slot:info.slot || "", ch:ch.slice(0, 40),
+                by:myAcct(), s:SHIFTS.includes(info.s) ? info.s : "", at:FB.serverTimestamp()};
+  if (create) data.t0 = FB.serverTimestamp();
+  FB.setDoc(FB.doc(db, "log", id), data, {merge:true}).catch(() => {});      // never holds up a reading
+}
+function logWrite(which, info, ch){
+  const b = LOGB[which]; if (!db || !S.role) return;
+  if (b.id && Date.now() - b.t > 20 * 60000) { if (!ch.length) return; b.id = ""; }   // an entry stays open 20 minutes
+  if (!ch.length && !b.id) return;
+  const create = !b.id; if (create) { b.id = newLogId(); b.t = Date.now(); }
+  logPut(b.id, create, info, ch);
+}
+function logOnce(info, ch){ if (db && S.role && ch.length) logPut(newLogId(), true, info, ch); }
+const accName = a => a === "admin" ? "المشرف" : (/^[12][a-z]$/.test(a || "") ? a[1].toUpperCase() + " · DCR " + a[0] : "?");
+function itemName(kind, k){
+  if (k === "swt") return "Sea Water Temperature";
+  if (k === "swi") return "S.W Inlet Temp (00:00)";
+  if (kind === "night") { const f = NIGHT_FIELDS.find(x => x[0] === k); return f ? f[1] : k; }
+  const it = ITEMS.find(x => String(x[0]) === k); return it ? it[0] + " " + it[1] : k;
+}
+async function loadLog(){
+  if (S.role !== "admin" || !db || S.log.busy) return;
+  S.log.busy = true; $("log-msg").textContent = "يحمّل…";
+  try {
+    const q = S.log.mode === "date"
+      ? FB.query(FB.collection(db, "log"), FB.where("date", "==", S.date))
+      : FB.query(FB.collection(db, "log"), FB.orderBy("at", "desc"), FB.limit(200));
+    const snap = await FB.getDocs(q), rows = [];
+    snap.forEach(d => {
+      const x = d.data({serverTimestamps:"estimate"}); if (!x || !Array.isArray(x.ch)) return;
+      const at = msOf(x.at);
+      if (x.kind === "del") { if (x.ch.length) rows.push({at, date:x.date, kind:"del", unit:x.unit, slot:x.slot, by:x.by, all:x.ch.filter(c => c && typeof c.k === "string")}); return; }
+      for (const c of x.ch) if (c && typeof c.k === "string") rows.push({at, date:x.date, kind:x.kind, unit:x.unit, slot:x.slot, by:x.by, k:c.k, a:c.a, b:c.b});
+    });
+    rows.sort((p, q2) => (q2.at || 0) - (p.at || 0));
+    S.log.rows = rows;
+    $("log-msg").textContent = rows.length ? rows.length + " سطر" : (S.log.mode === "date" ? "ما في تعديلات على ورقة " + ltr(dmy(S.date)) + "." : "ما في تعديلات للحين.");
+  } catch (e) { $("log-msg").textContent = "ما قدرنا نجيب السجل. جرّب مرة ثانية."; }
+  finally { S.log.busy = false; renderLog(); }
+}
+function renderLog(){
+  seg("seg-logmode", [{k:"date", t:"ورقة " + ltr(dmy(S.date || todaySheet()))}, {k:"recent", t:"آخر التعديلات"}], S.log.mode, "logmode");
+  const when = ms => isNum(ms) ? dmy(ymd(new Date(ms))).slice(0, 5) + " " + hm(ms) : "";
+  const v = x => isNum(x) ? fmt(x) : "—";
+  $("log-table").innerHTML = `<thead><tr><th>وقت التعديل</th><th>الحساب</th><th>الورقة</th><th>المقطرة</th><th>الوقت</th><th>البند</th><th>من</th><th>إلى</th></tr></thead><tbody>` +
+    S.log.rows.map(r => `<tr><td dir="ltr">${esc(when(r.at))}</td><td>${esc(accName(r.by))}</td><td dir="ltr">${esc(r.date ? dmy(r.date) : "")}</td><td>${esc(r.unit || "")}</td>` +
+      `<td>${r.kind === "night" ? "Night" : esc(SLOT_LABEL[r.slot] || "")}</td>` +
+      (r.kind === "del"
+        ? `<td class="it">القراءة كاملة</td><td class="old"><details><summary>${r.all.length} خانة</summary><div dir="ltr">${r.all.map(c => esc(c.k + ": " + v(c.a))).join(" · ")}</div></details></td><td class="new">مسح</td>`
+        : `<td class="it">${esc(itemName(r.kind, r.k))}</td><td class="old">${esc(v(r.a))}</td><td class="new">${esc(v(r.b))}</td>`) + `</tr>`).join("") + `</tbody>`;
+}
+
+/* ---------- archive: a saved copy of every month (admin) ---------- */
+// archive/<YYYY-MM> = {month, year, parts, n, nn, fp, at, by}; archiveParts/<YYYY-MM>_<k> = {month, k, d}
+// d is the month's sheets, Night Reading and supervisor readings, packed (gzip + base64).
+const byId = (a, b) => a.id < b.id ? -1 : (a.id > b.id ? 1 : 0);
+async function monthLive(month){
+  const out = {};
+  await Promise.all(["sheets", "night", "sup"].map(async c => {
+    const snap = await FB.getDocs(FB.query(FB.collection(db, c), FB.where("month", "==", month))), list = [];
+    snap.forEach(d => list.push({id:d.id, x:plainMs(d.data())}));
+    out[c] = list.sort(byId).map(y => y.x);
+  }));
+  return out;
+}
+async function monthArchived(month){
+  const snap = await FB.getDocs(FB.query(FB.collection(db, "archiveParts"), FB.where("month", "==", month))), parts = [];
+  snap.forEach(d => { const x = d.data(); if (x && Number.isInteger(x.k) && typeof x.d === "string") parts[x.k] = x.d; });
+  if (!parts.length || parts.some(p => p === undefined)) return null;
+  const data = await unpackMonth(parts);
+  return data && Array.isArray(data.sheets) ? {sheets:data.sheets, night:data.night || [], sup:data.sup || []} : null;
+}
+// what a month's files are made from: the readings as they are now, or the saved copy if they are gone
+async function monthData(month){
+  const live = await monthLive(month);
+  if (live.sheets.length || live.night.length) return live;
+  return (await monthArchived(month)) || live;
+}
+const hasData = d => !!d && (d.sheets.length || d.night.length || d.sup.length);
+async function saveArchive(month, data, old){
+  const parts = await packMonth(data), cov = monthCoverage(month, data.sheets, data.night);
+  let nn = 0; for (const dt in cov.night) nn += Object.keys(cov.night[dt]).length;
+  const b = FB.writeBatch(db);
+  parts.forEach((d, k) => b.set(FB.doc(db, "archiveParts", month + "_" + k), {month, k, d}));
+  for (let k = parts.length; old && k < (old.parts || 0); k++) b.delete(FB.doc(db, "archiveParts", month + "_" + k));
+  const meta = {month, year:Number(month.slice(0, 4)), parts:parts.length, n:cov.total, nn, fp:fingerprint(data), at:FB.serverTimestamp(), by:"admin"};
+  b.set(FB.doc(db, "archive", month), meta);
+  await commit(b.commit());
+  return Object.assign({}, meta, {at:Date.now()});
+}
+const cleanMeta = x => x && typeof x.month === "string" ? {month:x.month, parts:Number(x.parts) || 0, n:Number(x.n) || 0, nn:Number(x.nn) || 0, fp:String(x.fp || ""), at:msOf(x.at)} : null;
+// Once a day: the month just finished (and the one before) get a saved copy, or an updated one when readings
+// were added or changed after it was saved. A copy is never replaced by one with fewer readings.
+async function autoArchive(){
+  if (S.role !== "admin" || !db) return;
+  const today = ymd(new Date()); if (ls("dcr.arch.auto") === today) return;
+  const cur = monthOf(todaySheet());
+  try {
+    for (const month of [prevMonth(cur), prevMonth(prevMonth(cur))]) {
+      const ms = await FB.getDoc(FB.doc(db, "archive", month)), meta = ms.exists() ? cleanMeta(ms.data()) : null;
+      const live = await monthLive(month); if (!hasData(live)) continue;
+      const n = monthCoverage(month, live.sheets, live.night).total;
+      if (meta && (meta.fp === fingerprint(live) || n < meta.n)) continue;
+      const m2 = await saveArchive(month, live, meta);
+      if (S.arch.year === Number(month.slice(0, 4))) { S.arch.meta[month] = m2; renderArchive(); }
+    }
+    ls("dcr.arch.auto", today);
+  } catch (e) { console.error(e); }
+}
+async function loadArchive(){
+  if (S.role !== "admin" || !db) return;
+  const year = S.arch.year;
+  try {
+    const snap = await FB.getDocs(FB.query(FB.collection(db, "archive"), FB.where("year", "==", year))), meta = {};
+    snap.forEach(d => { const m = cleanMeta(d.data()); if (m) meta[m.month] = m; });
+    if (year !== S.arch.year) return;
+    S.arch.meta = meta; S.arch.loaded = true;
+  } catch (e) { S.arch.loaded = true; }
+  renderArchive();
+}
+const MONTH_EN = ["JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE","JULY","AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER"];
+const ltr = t => "\u2066" + t + "\u2069";
+const dayOf = ms => ltr(dmy(ymd(new Date(ms))));
+const monthTitle = m => MONTH_EN[Number(m.slice(5)) - 1] + " " + m.slice(0, 4);
+function renderArchive(){
+  if (S.view !== "arch") return;
+  const Y = S.arch.year, cur = monthOf(todaySheet());
+  $("ar-year").textContent = Y;
+  $("ar-next").disabled = Y >= Number(cur.slice(0, 4));
+  const last = S.cfg.lastBackup;
+  $("ar-bk").textContent = "آخر نسخة احتياطية كاملة: " + (last ? dayOf(last) : "ما في للحين") + ".";
+  let h = "";
+  for (let i = 1; i <= 12; i++) {
+    const month = Y + "-" + pad(i), meta = S.arch.meta[month], future = month > cur;
+    let st = future ? "ما بدا" : (!S.arch.loaded ? "يحمّل…" : (meta ? "محفوظ " + (meta.at ? dayOf(meta.at) : "") + " · " + meta.n + " قراءة" : (month === cur ? "الشهر الحالي" : "ما له نسخة محفوظة")));
+    h += `<div class="mcard${meta ? " saved" : ""}${future ? " future" : ""}${S.arch.open === month ? " open" : ""}"><h3>${monthTitle(month)}</h3><span class="ms">${esc(st)}</span>` +
+      `<div class="mb"><button type="button" data-aopen="${month}"${future ? " disabled" : ""}>فتح</button></div></div>`;
+  }
+  $("ar-grid").innerHTML = h;
+  renderArchMonth();
+}
+async function openArchMonth(month){
+  if (S.arch.busy) return;
+  S.arch.open = month; S.arch.data = null; S.arch.src = ""; S.arch.live = null; S.arch.busy = true;
+  renderArchive(); $("am-msg").textContent = "يحمّل الشهر…";
+  try {
+    const live = await monthLive(month);
+    if (S.arch.open !== month) return;
+    S.arch.live = live;
+    if (hasData(live)) { S.arch.data = live; S.arch.src = "live"; }
+    else { const a = S.arch.meta[month] ? await monthArchived(month) : null; S.arch.data = a || live; S.arch.src = a ? "archive" : "none"; }
+    $("am-msg").textContent = "";
+  } catch (e) { $("am-msg").textContent = "ما قدرنا نجيب الشهر. جرّب مرة ثانية."; }
+  finally { S.arch.busy = false; renderArchMonth(); }
+  $("ar-month").scrollIntoView({block:"start"});
+}
+function renderArchMonth(){
+  const month = S.arch.open, card = $("ar-month");
+  card.hidden = !month; if (!month) return;
+  $("am-name").textContent = monthTitle(month);
+  const data = S.arch.data, meta = S.arch.meta[month];
+  const saved = meta ? "(" + (meta.at ? dayOf(meta.at) : "") + ")" : "";
+  let src = "";
+  if (!data) src = "";
+  else if (S.arch.src === "archive") src = "القراءات الحالية لهالشهر فاضية، فاللي تشوفه وتنزله من النسخة المحفوظة " + saved + ".";
+  else if (S.arch.src === "none") src = "ما في قراءات بهالشهر.";
+  else if (!meta) src = "هالشهر ما له نسخة محفوظة للحين. اضغط \"حفظ نسخة الشهر\" تنحفظ الحين.";
+  else if (meta.fp === fingerprint(data)) src = "النسخة المحفوظة " + saved + " مطابقة للقراءات الحالية ✓";
+  else src = "فيه قراءات تغيرت بعد آخر حفظ للنسخة " + saved + ". اضغط \"تحديث النسخة المحفوظة\" عشان تنحفظ.";
+  $("am-src").textContent = src;
+  $("am-save").textContent = meta ? "تحديث النسخة المحفوظة" : "حفظ نسخة الشهر";
+  const ok = !!data && hasData(data);
+  for (const id of ["am-xlsx", "am-dist", "am-json"]) $(id).disabled = !ok;
+  $("am-save").disabled = !(S.arch.src === "live" && ok);
+  $("am-dist").textContent = sheetFileName(month).replace(/\.xlsx$/, "");
+  if (!data) { $("am-table").innerHTML = ""; $("am-count").textContent = ""; return; }
+  const cov = monthCoverage(month, data.sheets, data.night);
+  $("am-count").textContent = cov.total + "/" + cov.days.length * TOTAL;
+  let h = `<thead><tr><th class="uh">Date</th>` + UNITS.map((u, i) => `<th${i === 8 ? ' style="border-left:2px solid var(--ink)"' : ""}>${u}</th>`).join("") + `<th>Total</th></tr></thead><tbody>`;
+  for (const date of cov.days) {
+    let t = 0;
+    const cells = UNITS.map((u, i) => {
+      const n = cov.readings[date][u] || 0, nt = !!cov.night[date][u]; t += n;
+      return `<td class="${n === SLOTS.length ? "full" : (n ? "part" : "none")}"${i === 8 ? ' style="border-left:2px solid var(--ink)"' : ""}>${n || ""}${nt ? '<span class="nd" title="Night Reading"></span>' : ""}</td>`;
+    }).join("");
+    h += `<tr><th scope="row" class="uh"><button type="button" class="wd" data-date="${date}">${dmy(date).slice(0, 5)}</button></th>${cells}<td class="wt">${t}/${TOTAL}</td></tr>`;
+  }
+  $("am-table").innerHTML = h + `</tbody>`;
+}
+function amMsg(t){ $("am-msg").textContent = t || ""; }
+async function onArchSave(){
+  const month = S.arch.open, data = S.arch.live; if (!month || !hasData(data) || S.arch.busy) return;
+  S.arch.busy = true; $("am-save").disabled = true; amMsg("يحفظ النسخة…");
+  try {
+    const live = await monthLive(month);                       // the latest readings, not what was opened a while ago
+    S.arch.meta[month] = await saveArchive(month, live, S.arch.meta[month]);
+    S.arch.live = live; S.arch.data = live; S.arch.src = "live";
+    amMsg("انحفظت نسخة " + monthTitle(month) + " ✓");
+  } catch (e) { amMsg("ما انحفظت النسخة. جرّب مرة ثانية."); }
+  finally { S.arch.busy = false; renderArchive(); }
+}
+function archFiles(kind){
+  const month = S.arch.open, data = S.arch.data; if (!month || !hasData(data)) return;
+  try {
+    if (kind === "xlsx") download("Reading-" + month + ".xlsx", makeXlsx(monthBook(data.sheets)), amMsg);
+    else if (kind === "dist") { const out = buildDistillerSheet({month, sheets:data.sheets, night:data.night}); download(sheetFileName(month), out.bytes, amMsg); }
+    else download("Reading-" + month + ".json", new TextEncoder().encode(JSON.stringify({app:"Reading", month, at:new Date().toISOString(), source:S.arch.src, data})), amMsg, "application/json");
+  } catch (e) { console.error(e); amMsg("ما قدرنا نجهز الملف. جرّب مرة ثانية."); }
+}
+
+/* ---------- weekly backup reminder (admin) ---------- */
+const BACKUP_EVERY = 7 * 864e5;
+function renderBackupNote(){
+  const el = $("bkcard");
+  if (S.role !== "admin" || !S.cfgLoaded) { el.hidden = true; return; }
+  const last = S.cfg.lastBackup, due = !last || Date.now() - last >= BACKUP_EVERY;
+  el.hidden = !due;
+  if (due && !$("bk-get").disabled) $("bk-msg").textContent = last
+    ? "صار " + Math.floor((Date.now() - last) / 864e5) + " يوم من آخر نسخة احتياطية (" + dayOf(last) + "). نزّل نسخة جديدة كل أسبوع واحفظها بمكان ثاني غير هالجهاز."
+    : "ما في نسخة احتياطية مسجلة للحين. نزّل وحدة واحفظها بمكان ثاني غير هالجهاز. التنبيه يرجع كل أسبوع.";
+  if (S.view === "arch") renderArchive();
 }
 
 /* ---------- dashboard extras (admin) ---------- */
@@ -1995,13 +2311,15 @@ function startApp(){
   S.group = groupOf(S.unit);
   b.style.setProperty("--h", admin ? "200" : String(HUE[S.shift]));
   b.classList.toggle("adm", admin);
-  for (const id of ["weekcard", "rotacard", "x-day", "x-month", "pw-open", "tab-sup", "x-dist", "x-backup", "n-win"]) $(id).hidden = !admin;
+  for (const id of ["weekcard", "rotacard", "x-day", "x-month", "pw-open", "tab-sup", "tab-arch", "tab-log", "x-dist", "x-backup", "n-win"]) $(id).hidden = !admin;
+  $("bkcard").hidden = true; $("ar-month").hidden = true;
   S.view = "";
   if (!admin && !DCR_UNITS[S.dcr - 1].includes(S.night.unit)) S.night.unit = DCR_UNITS[S.dcr - 1][0];
   S.form.dirty = false; S.form.swtDirty = false; S.ended = false; stat(AUTO_NOTE, "note");
   S.ctx = {cur:"", period:"", date:""};
   subscribeCfg();
   setTimeout(safeReplay, 1500);
+  if (admin) setTimeout(autoArchive, 5000);
   if (admin) {
     const c = clock();
     S.date = sheetDateFor(c.cur, c); S.slot = defaultSlot(c.cur, c); autoShift();
@@ -2089,6 +2407,19 @@ function wire(){
   on("x-day", "click", exportDay); on("x-month", "click", exportMonth); on("x-copy", "click", copySheet);
   on("x-dist", "click", exportDistiller); on("x-backup", "click", exportBackup);
   wireNight(); wireSup();
+  on("tab-arch", "click", () => setView("arch"));
+  on("tab-log", "click", () => setView("log"));
+  on("bk-get", "click", exportBackup);
+  on("ar-prev", "click", () => { S.arch.year--; S.arch.loaded = false; S.arch.meta = {}; S.arch.open = ""; renderArchive(); loadArchive(); });
+  on("ar-next", "click", () => { S.arch.year++; S.arch.loaded = false; S.arch.meta = {}; S.arch.open = ""; renderArchive(); loadArchive(); });
+  on("ar-grid", "click", ev => { const k = pressed(ev, "aopen"); if (k) openArchMonth(k); });
+  on("am-save", "click", onArchSave);
+  on("am-xlsx", "click", () => archFiles("xlsx"));
+  on("am-dist", "click", () => archFiles("dist"));
+  on("am-json", "click", () => archFiles("json"));
+  on("am-table", "click", ev => { const b = ev.target.closest("button[data-date]"); if (!b) return; setView("review").then(() => pickDate(b.getAttribute("data-date"))); window.scrollTo({top:0}); });
+  on("seg-logmode", "click", ev => { const k = pressed(ev, "logmode"); if (!k || k === S.log.mode) return; S.log.mode = k; S.log.rows = []; renderLog(); loadLog(); });
+  on("log-refresh", "click", loadLog);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { if (S.form.dirty || S.form.swtDirty) saveNow(); if (S.night.dirty || S.night.swiDirty) nightSaveNow(); return; }   // store at once when the page is put away
     if (!idleOut()) { applyClock(false); if (S.role) beat(); }
