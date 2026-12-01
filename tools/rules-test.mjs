@@ -232,9 +232,18 @@ if (nOpen) {
   await t("shift: at wrong", false, () => mset(s1, "night", nid, nd("D2B", ne({at: Timestamp.now()}))));
   await t("shift: f wrong", false, () => mset(s1, "night", nid, nd("D2B", ne({f: Timestamp.fromMillis(5)}))));
   await t("shift: S.W inlet temp", true, () => mset(s1, "night", nid, {date, month, dcr: 1, swi: 31}));
+  // S.W Inlet Temp (00:00): one figure for the station in <date>_0, written by either DCR's shift on duty
+  await t("1x: station S.W inlet temp _0", true, () => mset(s1, "night", date + "_0", {date, month, dcr: 0, swi: 31}));
+  await t("2x: station S.W inlet temp _0", true, () => mset(s2, "night", date + "_0", {date, month, dcr: 0, swi: 31.5}));
+  await t("off-duty: station _0", false, () => mset(off, "night", date + "_0", {date, month, dcr: 0, swi: 32}));
+  await t("1x: station _0 as text", false, () => mset(s1, "night", date + "_0", {date, month, dcr: 0, swi: "x"}));
+  await t("1x: readings in station _0", false, () => mset(s1, "night", date + "_0", {date, month, dcr: 0, u: {D1A: ne()}, w: "D1A"}));
 } else console.log("  (Night Reading closed now: shift night writes skipped)");
 await t("admin: valid", true, () => mset(adm, "night", date + "_2", {date, month, dcr: 2, u: {D5A: ne({s: "C", by: "admin"})}, w: "D5A"}));
 await t("shift/admin: night w names another unit", false, () => mset(adm, "night", date + "_2", {date, month, dcr: 2, u: {D6A: ne({s: "C", by: "admin"})}, w: "D5A"}));
+await t("admin: station _0", true, () => mset(adm, "night", date + "_0", {date, month, dcr: 0, swi: 30}));
+await t("admin: station _0 wrong id", false, () => mset(adm, "night", date + "_1", {date, month, dcr: 0, swi: 30}));
+{ const yd = dayOf(m - 1440); await t("admin: station _0 on yesterday", true, () => mset(adm, "night", yd + "_0", {date: yd, month: yd.slice(0, 7), dcr: 0, swi: 30})); }
 await t("admin: unknown key in v", false, () => mset(adm, "night", date + "_2", {date, month, dcr: 2, u: {D5B: ne({s: "C", by: "admin", v: {zz: 1}})}, w: "D5B"}));
 
 /* ---------- 3) reading other DCR ---------- */
@@ -253,6 +262,9 @@ await t("1x query night month + dcr 1", true, () => getDocs(query(collection(s1,
 await t("1x query night month only", false, () => getDocs(query(collection(s1, "night"), where("month", "==", month))));
 await t("1x query night dcr 2", false, () => getDocs(query(collection(s1, "night"), where("month", "==", month), where("dcr", "==", 2))));
 await t("2x query night month + dcr 2", true, () => getDocs(query(collection(s2, "night"), where("month", "==", month), where("dcr", "==", 2))));
+await t("1x get station night _0", true, () => getDoc(doc(s1, "night", date + "_0")));
+await t("2x get station night _0", true, () => getDoc(doc(s2, "night", date + "_0")));
+await t("signed out: get station night _0", false, () => getDoc(doc(anon, "night", date + "_0")));
 await t("signed out: get sheet", false, () => getDoc(doc(anon, "sheets", date + "_0")));
 
 /* ---------- 2) who is in ---------- */

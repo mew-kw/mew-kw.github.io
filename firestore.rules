@@ -245,18 +245,39 @@ service cloud.firestore {
         && (isAdmin() || (isDcr1() && d.dcr == 1) || (isDcr2() && d.dcr == 2))
         && nightEntriesOk(before);
     }
-    // كل حساب شفت يقرا Night Reading حق قسمه بس: بالاسم (2026-11-22_1)، أو بحث فيه dcr == قسمه
+    // S.W Inlet Temp (00:00): رقم واحد للمحطة بمستند <التاريخ>_0 = {date, month, dcr: 0, swi}.
+    // يكتبه الشفت اللي على الدوام من أي قسم داخل وقت النايت على تاريخ ورقة دوامه، أو المشرف.
+    // (الأيام القديمة كان الرقم فيها بـ_1 و _2، ويظل يقرا من هناك)
+    function swiValid(id) {
+      let d = request.resource.data;
+      return known()
+        && d.keys().hasOnly(['date', 'month', 'dcr', 'swi'])
+        && d.dcr == 0
+        && dateOk(d)
+        && (d.get('swi', null) == null || d.get('swi', null) is number)
+        && id == d.date + '_0';
+    }
+    function swiOk(m) {
+      return onDuty(m)
+        && nightOpen(m)
+        && request.resource.data.date.matches(dayRe(m));
+    }
+    // كل حساب شفت يقرا Night Reading حق قسمه بس: بالاسم (2026-11-22_1)، أو بحث فيه dcr == قسمه.
+    // ومستند المحطة (_0) يقراه الكل.
     match /night/{id} {
       allow get: if isAdmin()
         || (isDcr1() && id.matches('^[0-9-]{10}_1$'))
-        || (isDcr2() && id.matches('^[0-9-]{10}_2$'));
+        || (isDcr2() && id.matches('^[0-9-]{10}_2$'))
+        || (known() && id.matches('^[0-9-]{10}_0$'));
       allow list: if isAdmin()
         || (isDcr1() && resource.data.dcr == 1)
         || (isDcr2() && resource.data.dcr == 2);
-      allow create: if nightValid(id, {})
-        && (isAdmin() || nightOk(nowMin(), {}) || nightOk(nowMin() - 10, {}));
-      allow update: if nightValid(id, resource.data.get('u', {}))
-        && (isAdmin() || nightOk(nowMin(), resource.data.get('u', {})) || nightOk(nowMin() - 10, resource.data.get('u', {})));
+      allow create: if (nightValid(id, {})
+          && (isAdmin() || nightOk(nowMin(), {}) || nightOk(nowMin() - 10, {})))
+        || (swiValid(id) && (isAdmin() || swiOk(nowMin()) || swiOk(nowMin() - 10)));
+      allow update: if (nightValid(id, resource.data.get('u', {}))
+          && (isAdmin() || nightOk(nowMin(), resource.data.get('u', {})) || nightOk(nowMin() - 10, resource.data.get('u', {}))))
+        || (swiValid(id) && (isAdmin() || swiOk(nowMin()) || swiOk(nowMin() - 10)));
       allow delete: if isAdmin();
     }
 

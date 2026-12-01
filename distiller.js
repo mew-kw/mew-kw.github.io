@@ -63,15 +63,30 @@ export function cleanNight(v){
 }
 
 /* ---------- daily average of the operator log (8:00 … 5:00) ---------- */
-// Zero and empty are skipped, and so is anything more than 25 % away from the median (a typing slip).
-export function dayAverage(values){
+// Zero and empty are skipped. A typing slip is a number more than 50 % away from the median, and it is left out.
+// Not for the conductivities (items 2 and 12) and item 18: small numbers there move a lot and are all real.
+export const AVG_ALL = new Set([2, 12, 18]);
+export function dayAverage(values, item){
   const xs = values.filter(x => isNum(x) && x !== 0);
   if (!xs.length) return null;
-  const s = xs.slice().sort((a, b) => a - b), m = s.length;
-  const med = m % 2 ? s[(m - 1) / 2] : (s[m / 2 - 1] + s[m / 2]) / 2;
-  const keep = xs.filter(x => Math.abs(x - med) <= Math.abs(med) * 0.25 + 1e-12);
-  const use = keep.length ? keep : xs;
+  let use = xs;
+  if (!AVG_ALL.has(Number(item))) {
+    const s = xs.slice().sort((a, b) => a - b), m = s.length;
+    const med = m % 2 ? s[(m - 1) / 2] : (s[m / 2 - 1] + s[m / 2]) / 2;
+    const keep = xs.filter(x => Math.abs(x - med) <= Math.abs(med) * 0.5 + 1e-12);
+    if (keep.length) use = keep;
+  }
   return r6(use.reduce((a, b) => a + b, 0) / use.length);
+}
+
+/* ---------- S.W Inlet Temp (00:00): one figure for the station ---------- */
+// Stored in night/<date>_0 {date, month, dcr: 0, swi}. Days written before that kept it in the DCR documents
+// (_1 and _2): those still read, DCR 1 first. byDcr[0|1|2] = the day's night documents.
+export function stationSwi(byDcr){
+  const d0 = byDcr && byDcr[0];
+  if (d0 && typeof d0 === "object" && "swi" in d0) return isNum(d0.swi) ? d0.swi : null;
+  for (const k of [1, 2]) { const d = byDcr && byDcr[k]; if (d && isNum(d.swi)) return d.swi; }
+  return null;
 }
 
 /* ---------- the monthly Distiller sheet ---------- */
@@ -117,11 +132,11 @@ export function dayRow(unit, date, sheetsByDate, nightByDate){
   for (const col in ITEM_COLS) {
     const item = ITEM_COLS[col];
     const xs = SLOTS.map(sl => { const e = slots[sl]; const v = e && e.v ? e.v[item] : null; return isNum(v) ? v : null; });
-    const a = dayAverage(xs);
+    const a = dayAverage(xs, item);
     if (a !== null) { vals[col] = a; any = true; }
   }
   // the 00:00 sea-water inlet temperature is one figure for the station
-  const swi = [1, 2].map(k => nd[k] && isNum(nd[k].swi) ? nd[k].swi : null).find(x => x !== null);
+  const swi = stationSwi(nd);
   if (calc) {
     if (isNum(calc.MIG)) vals.C = calc.MIG;
     if (isNum(calc.GOR)) vals.B = r6(calc.GOR);
@@ -260,7 +275,7 @@ export function buildDistillerSheet({month, sheets, night}){
   const [Y, M] = month.split("-").map(Number), nd = daysIn(month);
   const sheetsByDate = {}, nightByDate = {};
   for (const d of sheets || []) if (d && typeof d.date === "string" && Number.isInteger(d.g)) (sheetsByDate[d.date] = sheetsByDate[d.date] || {})[d.g] = d;
-  for (const d of night || []) if (d && typeof d.date === "string" && (d.dcr === 1 || d.dcr === 2)) (nightByDate[d.date] = nightByDate[d.date] || {})[d.dcr] = d;
+  for (const d of night || []) if (d && typeof d.date === "string" && (d.dcr === 0 || d.dcr === 1 || d.dcr === 2)) (nightByDate[d.date] = nightByDate[d.date] || {})[d.dcr] = d;
   const LASTC = SHEET_COLS[SHEET_COLS.length - 1][0];
   const rows = new Map(), heights = new Map(), merges = [], report = [];
   const put = (col, r, xml) => { if (!rows.has(r)) rows.set(r, []); rows.get(r).push([colNum(col), xml]); };

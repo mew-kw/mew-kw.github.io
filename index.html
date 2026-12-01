@@ -10,7 +10,7 @@
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js" crossorigin>
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js" crossorigin>
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.0.0/firebase-app-check.js" crossorigin>
-<link rel="modulepreload" href="distiller.js?v=20261201c">
+<link rel="modulepreload" href="distiller.js?v=20261202a">
 <link rel="preconnect" href="https://firestore.googleapis.com">
 <link rel="preconnect" href="https://identitytoolkit.googleapis.com">
 <link rel="preconnect" href="https://securetoken.googleapis.com">
@@ -606,6 +606,7 @@ form.ro .num-in{background:transparent;border-style:dashed}
           <button type="button" class="ghost" id="x-print">طباعة الورقة</button>
           <button type="button" class="ghost" id="x-dist" dir="ltr" hidden>Distiller sheet</button>
           <button type="button" class="ghost" id="x-backup" hidden>نسخة احتياطية</button>
+          <a class="ghost" id="x-restore" href="restore.html" target="_blank" rel="noopener" hidden style="display:inline-flex;align-items:center;color:inherit;text-decoration:none">استرجاع نسخة</a>
           <span class="fmsg" id="xmsg" role="status"></span>
         </div>
       </div>
@@ -628,7 +629,7 @@ form.ro .num-in{background:transparent;border-style:dashed}
 
 <script src="config.js?v=20261201b"></script>
 <script type="module">
-import {NIGHT_FIELDS, NIGHT_KEYS, nightCalc, nightTotal, cleanNight, buildDistillerSheet, sheetFileName, packMonth, unpackMonth, fingerprint, monthCoverage, changes, plainMs} from "./distiller.js?v=20261201c";
+import {NIGHT_FIELDS, NIGHT_KEYS, nightCalc, nightTotal, cleanNight, buildDistillerSheet, sheetFileName, packMonth, unpackMonth, fingerprint, monthCoverage, changes, plainMs, stationSwi} from "./distiller.js?v=20261202a";
 /* ---------- the sheet ---------- */
 // [Sl.#, description, unit, fixed decimals]
 const ITEMS = [
@@ -1469,7 +1470,7 @@ function subscribeStamps(){
 // A shift account may read only its own DCR's documents (firestore.rules), so it asks for them by name:
 // sheets <date>_0 and _1 (DCR 1) or _2 and _3 (DCR 2), night <date>_<dcr>. The admin asks for the whole day.
 // Both give the same kind of snapshot (forEach, metadata.fromCache) to the code that reads them.
-const ownIds = (col, date) => col === "sheets" ? visibleGroups().map(g => sheetId(date, g)) : [date + "_" + S.dcr];
+const ownIds = (col, date) => col === "sheets" ? visibleGroups().map(g => sheetId(date, g)) : (col === "night" ? [date + "_" + S.dcr, date + "_0"] : [date + "_" + S.dcr]);
 const fakeSnap = (list, fromCache) => ({forEach: f => list.forEach(f), metadata: {fromCache}});
 function listenDay(col, date, opts, next, err){
   if (S.role !== "shift") return FB.onSnapshot(FB.query(FB.collection(db, col), FB.where("date", "==", date)), opts, next, err);
@@ -1716,7 +1717,7 @@ function keptRows(){
         else if (it.col === "sup") rows.push(Object.assign({}, base, {type:"قراءات المشرف", slot:"", unit, s:"", v: isObj(u[unit]) ? u[unit] : {}}));
       }
       if ("swt" in d) rows.push(Object.assign({}, base, {type:"Reading", slot:"", unit: "Sheet " + (GROUP_LABEL[d.g] || ""), s:"", v:{swt:d.swt}}));
-      if ("swi" in d) rows.push(Object.assign({}, base, {type:"Night Reading", slot:"N", unit: "DCR " + (d.dcr || ""), s:"", v:{swi:d.swi}}));
+      if ("swi" in d) rows.push(Object.assign({}, base, {type:"Night Reading", slot:"N", unit: d.dcr === 0 ? "Station" : "DCR " + (d.dcr || ""), s:"", v:{swi:d.swi}}));
     }
   }
   rows.sort((a, b) => a.date.localeCompare(b.date) || SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot) || a.unit.localeCompare(b.unit) || a.t - b.t);
@@ -1965,7 +1966,9 @@ async function setView(v){
 }
 
 /* ---------- Night Reading (once a day per distiller) ---------- */
-// Stored per DCR: night/<date>_<dcr> = {date, month, dcr, swi, u:{D1A:{v:{h, dp, …}, s, by, at, f}}}.
+// Stored per DCR: night/<date>_<dcr> = {date, month, dcr, u:{D1A:{v:{h, dp, …}, s, by, at, f}}}.
+// S.W Inlet Temp (00:00) is one figure for the station: night/<date>_0 = {date, month, dcr:0, swi}.
+// Older days kept it in _1 / _2 (swi): still read, DCR 1 first (stationSwi in distiller.js).
 // The shift on duty may fill it only inside the night window (set by the admin, 23:00–07:00 by default),
 // for its own DCR, on that night's sheet date. The admin can change it at any time.
 const dcrOf = unit => groupOf(unit) < 2 ? 1 : 2;
@@ -1997,12 +2000,7 @@ function nightEntry(unit){
   return {v: cleanNight(u.v), s: SHIFTS.includes(u.s) ? u.s : "", by: typeof u.by === "string" ? u.by : null, at: msOf(u.at), f: msOf(u.f)};
 }
 const nightFilled = e => !!e && NIGHT_FIELDS.some(f => isNum(e.v[f[0]]));
-function nightSwi(){
-  // one figure for the station: the shift sees its own DCR's entry; the admin the one of the distiller in front of him
-  const own = S.role === "shift" ? S.dcr : dcrOf(S.night.unit), other = own === 1 ? 2 : 1;
-  const get = k => { const d = S.night.docs[k]; return d && isNum(d.swi) ? d.swi : null; };
-  return {own: get(own), other: get(other), dcr: own};
-}
+const nightSwi = () => stationSwi(S.night.docs);
 function subscribeNight(){
   if (unsubN) { try { unsubN(); } catch (e) {} unsubN = null; }
   S.night.docs = {}; S.night.loaded = false;
@@ -2011,7 +2009,7 @@ function subscribeNight(){
   unsubN = listenDay("night", date, {}, snap => {
     if (date !== S.date) return;
     const docs = {};
-    snap.forEach(d => { const x = d.data({serverTimestamps:"estimate"}); if (x && (x.dcr === 1 || x.dcr === 2)) docs[x.dcr] = x; });
+    snap.forEach(d => { const x = d.data({serverTimestamps:"estimate"}); if (x && (x.dcr === 0 || x.dcr === 1 || x.dcr === 2)) docs[x.dcr] = x; });
     S.night.docs = docs; S.night.loaded = true;
     if (S.view === "night") renderNight();
     if (S.view === "review") renderCharts();
@@ -2082,14 +2080,13 @@ function fillNight(){
   $("nv-h").classList.toggle("pre", pre);
   const ph = $("n-prehint"); ph.hidden = !y;
   ph.textContent = y ? "الرقم الرمادي جنب كل خانة هو قراءة أمس، والرقم البعيد عنها يتلون." + (pre ? " الساعات بدت 24 لأن المقطرة كانت شغالة أمس؛ إذا واقفة امسح الرقم." : "") : "";
-  const sw = nightSwi(); $("n-swi").value = fmt(sw.own); $("n-swi").readOnly = !(S.role === "admin" || canEditNight(DCR_UNITS[S.dcr - 1][0]));
-  $("n-swi").placeholder = sw.own === null && sw.other !== null ? fmt(sw.other) : "";
+  const sw = nightSwi(); $("n-swi").value = fmt(sw); $("n-swi").readOnly = !(S.role === "admin" || canEditNight(DCR_UNITS[S.dcr - 1][0]));
   $("n-swi").classList.remove("bad");
   $("n-form").classList.toggle("ro", ro);
   $("n-unit").textContent = unit;
   N.dirty = false; N.swiDirty = false;
-  logBase("night", e ? e.v : null, sw.own);
-  N.sent = baseOf(e ? e.v : null, NIGHT_KEYS); N.sentSwi = isNum(sw.own) ? sw.own : null;
+  logBase("night", e ? e.v : null, sw);
+  N.sent = baseOf(e ? e.v : null, NIGHT_KEYS); N.sentSwi = isNum(sw) ? sw : null;
   N.key = S.date + "|" + unit; N.filledFor = N.key + "|" + (N.loaded ? 1 : 0);
   renderNightCalc(pre ? readNight().v : (e ? e.v : null)); renderNightMeta(); markNightFar();
 }
@@ -2145,7 +2142,7 @@ function renderNightSum(){
     station.push(...cs);
   }
   if (dcrs.length > 1) h += tot("Station", nightTotal(station), "dcr2");
-  const sw = [1, 2].map(k => S.night.docs[k] && isNum(S.night.docs[k].swi) ? S.night.docs[k].swi : null).find(x => x !== null);
+  const sw = nightSwi();
   h += `</tbody><tfoot><tr><th class="tot">S.W Inlet 00:00</th><td class="tot" colspan="11" style="text-align:left">${sw === null || sw === undefined ? "—" : fmt(sw) + " °C"}</td></tr></tfoot>`;
   $("n-sum").innerHTML = h;
 }
@@ -2173,7 +2170,7 @@ async function nightDoSave(){
   const key = N.key, rev = N.rev, unit = N.unit, date = S.date, f = readNight();
   if (f.bad) { nmsg("في خانة قيمتها مو رقم. صحّحها عشان تنحفظ.", "bad"); return "invalid"; }
   if (!canEditNight(unit)) { nmsg("Night Reading مقفلة الحين، ما انحفظت.", "bad"); return "error"; }
-  const swiDcr = nightSwi().dcr, jobs = [];
+  const jobs = [];
   // only the boxes that changed since the form opened (or were last sent)
   const sent = N.sent || (N.sent = baseOf(null, NIGHT_KEYS)), part = changedOnly(sent, f.v, NIGHT_KEYS), was = {};
   const swiCh = N.swiDirty && !sameNum(N.sentSwi === undefined ? null : N.sentSwi, f.swi);
@@ -2184,11 +2181,10 @@ async function nightDoSave(){
     const e = {v:part, s:sh, by: S.role === "admin" ? "admin" : S.dcr + S.shift.toLowerCase(), at:TS};
     if (!nightFilled(nightEntry(unit))) e.f = TS;
     data.u = {[unit]: e}; data.w = unit;
-    if (swiCh && swiDcr === dcr) { data.swi = f.swi; }
     jobs.push(safeSet("night", date + "_" + dcr, data, "night|" + date + "|" + unit));
   }
-  if (swiCh && !(putU && swiDcr === dcrOf(unit)))
-    jobs.push(safeSet("night", date + "_" + swiDcr, {date, month:monthOf(date), dcr:swiDcr, swi:f.swi}, "night|" + date + "|swi" + swiDcr));
+  // one figure for the station, in its own document (written by either DCR's shift on duty, or the admin)
+  if (swiCh) jobs.push(safeSet("night", date + "_0", {date, month:monthOf(date), dcr:0, swi:f.swi}, "night|" + date + "|swi"));
   if (!jobs.length) { if (N.rev === rev) { N.dirty = false; N.swiDirty = false; } return "empty"; }
   if (putU) for (const k in part) { was[k] = sent[k]; sent[k] = part[k]; }
   if (swiCh) { was.__swi = N.sentSwi; N.sentSwi = f.swi; }
@@ -2872,13 +2868,31 @@ function signOutNow(msg){
     if (msg) S.loginMsg = msg;
     S.form.dirty = false; S.form.swtDirty = false;
     stopBeat();
+    const wasAdmin = S.role === "admin";
     const id = L.slot; L.slot = "";
     if (id && db) await Promise.race([Promise.all([FB.deleteDoc(FB.doc(db, "live", id)).catch(() => {}),
       id[0] === "d" ? FB.deleteDoc(FB.doc(db, "liveN", id)).catch(() => {}) : null]), sleep(1500)]);
+    if (wasAdmin) await clearDeviceCache();
     await FB.signOut(auth).catch(() => {});
+    if (wasAdmin) { try { sessionStorage.setItem("dcr.cleared", "1"); } catch (e) {} location.reload(); }
     return true;
   })().finally(() => { outP = null; });
   return outP;
+}
+// The admin's sign-out wipes what this browser keeps of the data (the device may be shared): Firestore's copy of
+// the readings (IndexedDB), the page's remembered choices and its caches. Only called after every write went up.
+// Kept: readings that did not go up (dcr.safe.* / dcr.kept.*, any account), the wrong-password lock, the clock
+// offset and the device id.
+const LS_KEEP = /^dcr\.(safe|kept)\.|^dcr\.(fail|skew|sid)$/;
+async function clearDeviceCache(){
+  const d = db; db = null;                                   // nothing reads or writes from here on
+  stopData();
+  if (d) {
+    try { await Promise.race([FB.terminate(d), sleep(3000)]); } catch (e) {}
+    try { await Promise.race([FB.clearIndexedDbPersistence(d), sleep(3000)]); } catch (e) {}
+  }
+  for (const k of lsKeys()) if (k.startsWith("dcr.") && !LS_KEEP.test(k)) { try { localStorage.removeItem(k); } catch (e) {} }
+  try { if (window.caches) for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
 }
 // Wrong passwords: after 5 in a row this device waits 1 minute, then 2, 4 … up to 15 (Firebase limits on its side too).
 function failRec(){ try { const f = JSON.parse(ls("dcr.fail") || "{}"); return f && typeof f === "object" ? f : {}; } catch (e) { return {}; } }
@@ -2971,7 +2985,7 @@ function startApp(){
   S.group = groupOf(S.unit);
   b.style.setProperty("--h", admin ? "200" : String(HUE[S.shift]));
   b.classList.toggle("adm", admin);
-  for (const id of ["weekcard", "rotacard", "x-day", "x-month", "pw-open", "tab-sup", "tab-arch", "tab-log", "x-dist", "x-backup", "n-win"]) $(id).hidden = !admin;
+  for (const id of ["weekcard", "rotacard", "x-day", "x-month", "pw-open", "tab-sup", "tab-arch", "tab-log", "x-dist", "x-backup", "x-restore", "n-win"]) $(id).hidden = !admin;
   $("bkcard").hidden = true; $("ar-month").hidden = true;
   S.view = "";
   if (!admin && !DCR_UNITS[S.dcr - 1].includes(S.night.unit)) S.night.unit = DCR_UNITS[S.dcr - 1][0];
@@ -3123,6 +3137,7 @@ async function boot(){
   }
   catch (e) { return fatal("بيانات Firebase بملف config.js فيها غلط."); }
   await Promise.race([skewFromHttp(), sleep(2500)]);         // the server's time before any duty check
+  try { if (sessionStorage.getItem("dcr.cleared")) { sessionStorage.removeItem("dcr.cleared"); S.loginMsg = "طلعت من حساب المشرف، وانمسحت بيانات البرنامج المحفوظة على هالجهاز."; } } catch (e) {}
   FB.onAuthStateChanged(auth, onAuth);
   setInterval(() => {
     skewFromHttp();

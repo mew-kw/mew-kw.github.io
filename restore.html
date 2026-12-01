@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Reading · استرجاع نسخة احتياطية</title>
+<style>
+.grecaptcha-badge{visibility:hidden}
+body{margin:0;background:#EEF2F1;color:#12262B;font-family:"Segoe UI",Tahoma,system-ui,sans-serif;font-size:16px}
+main{max-width:860px;margin:32px auto;padding:20px;background:#fff;border:1px solid #C9D4D4;border-radius:10px;display:flex;flex-direction:column;gap:14px}
+h1{font-size:1.25rem;margin:0} h2{font-size:1.0625rem;margin:6px 0 0} p{margin:0;color:#586D72;font-size:.9375rem}
+input[type=password]{height:44px;padding:0 12px;border:1px solid #C9D4D4;border-radius:8px;font:inherit}
+input[type=file]{font:inherit}
+button{min-height:48px;padding:0 16px;border:0;border-radius:8px;background:#0B6B76;color:#fff;font:inherit;font-weight:700;cursor:pointer}
+button.ghost{background:#fff;color:#12262B;border:1px solid #C9D4D4;font-weight:600;min-height:40px}
+button.warn{background:#9A3412}
+button:disabled{opacity:.55;cursor:default}
+#msg{color:#12262B;min-height:1.4em;white-space:pre-line}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.sum div{border:1px solid #C9D4D4;border-radius:8px;padding:10px}
+.sum b{display:block;font-size:1.375rem;font-family:ui-monospace,Consolas,monospace}
+.sum span{font-size:.8125rem;color:#586D72}
+.scroll{max-height:420px;overflow:auto;border:1px solid #C9D4D4;border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:.875rem}
+th,td{padding:6px 8px;border-bottom:1px solid #E3E9E9;text-align:right;white-space:nowrap}
+th{position:sticky;top:0;background:#F4F7F7;font-weight:600}
+td.n{font-family:ui-monospace,Consolas,monospace;direction:ltr;text-align:left}
+td.old{color:#9A3412} td.new{color:#0B6B76;font-weight:700}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+details summary{cursor:pointer;font-weight:600}
+.note{background:#FFF7ED;border:1px solid #FDBA74;border-radius:8px;padding:10px;color:#7C2D12;font-size:.875rem}
+</style>
+</head>
+<body>
+<main>
+  <h1>استرجاع نسخة احتياطية</h1>
+  <p>للمشرف بس. يقارن ملف النسخة الاحتياطية (JSON) بقاعدة البيانات، ويرجّع القراءات الناقصة. أي رقم موجود يختلف عن النسخة ما يتغير إلا إذا اخترته بنفسك بعد ما تشوف الفرق. ما ينمسح أي رقم.</p>
+  <input id="pass" type="password" placeholder="كلمة سر المشرف" dir="ltr" autocomplete="current-password">
+  <input id="file" type="file" accept=".json,application/json">
+  <button id="cmp">قارن بقاعدة البيانات</button>
+  <p id="msg" role="status"></p>
+
+  <section id="res" hidden>
+    <div class="sum" id="sum"></div>
+    <h2>أرقام ناقصة بقاعدة البيانات (بترجع)</h2>
+    <details><summary id="addsum"></summary><div class="scroll"><table id="addt"></table></div></details>
+    <h2>أرقام موجودة تختلف عن النسخة</h2>
+    <p>ما تتغير إلا اللي تختاره. الحالي بالبرتقالي، واللي بالنسخة بالأخضر.</p>
+    <div class="row"><button type="button" class="ghost" id="all">اختيار الكل</button><button type="button" class="ghost" id="none">إلغاء الاختيار</button><span id="selc"></span></div>
+    <div class="scroll"><table id="ovt"></table></div>
+    <p class="note">القراءة اللي ترجع تنكتب باسم المشرف ووقت الاسترجاع (قواعد قاعدة البيانات ما تسمح بغيره)، وحرف الشفت يظل نفسه. الأرقام اللي تنكتب فوق رقم موجود تنكتب بسجل التعديلات. سجل التعديلات وأوقات "حفظ" القديمة والأرشيف والإعدادات ما ترجع من هالصفحة.</p>
+    <button id="go" class="warn" disabled>استرجاع</button>
+    <button id="ok" class="warn" hidden>تأكيد الاسترجاع</button>
+  </section>
+  <p style="font-size:.6875rem">Protected by reCAPTCHA · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Privacy</a> · <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer">Terms</a></p>
+</main>
+<script src="config.js?v=20261201b"></script>
+<script type="module">
+import {NIGHT_FIELDS, NIGHT_KEYS} from "./distiller.js?v=20261202a";
+const SDK = "https://www.gstatic.com/firebasejs/12.0.0/";
+const CFG = window.DCR_CONFIG || {}, DOMAIN = String(CFG.accountDomain || "dcr-log.example").toLowerCase();
+const $ = id => document.getElementById(id), say = t => { $("msg").textContent = t; };
+const isNum = x => typeof x === "number" && Number.isFinite(x);
+const isObj = x => !!x && typeof x === "object" && !Array.isArray(x);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt = v => isNum(v) ? String(Math.round(v * 10000) / 10000) : "—";
+const same = (a, b) => isNum(a) && isNum(b) && Math.abs(a - b) < 1e-9;
+const UNITS = ["D1A","D1B","D2A","D2B","D3A","D3B","D4A","D4B","D5A","D5B","D6A","D6B","D7A","D7B","D8A","D8B"];
+const unitsOf = g => UNITS.slice(g * 4, g * 4 + 4), dcrUnits = n => UNITS.slice((n - 1) * 8, n * 8);
+const SLOTS = ["0800","1200","1600","2000","0100","0500"], SHIFTS = ["A","B","C","D","F"];
+const SHEET_KEYS = Array.from({length: 25}, (_, i) => String(i + 1));
+const SUP_TAGS = ["Ti-101", "Pi-101", "TR-104", "PI-102", "Ti-301", "FI-611", "FI-612"];
+const DATE_RE = /^20\d{2}-[01]\d-[0-3]\d$/;
+const CHUNK = 8;                       // the rules check at most 1000 steps per write: 8 boxes a write, like the app
+let FB = null, app = null, auth = null, db = null, plan = null;
+
+const nameOf = (col, k) => k === "swt" ? "Sea Water Temperature" : k === "swi" ? "S.W Inlet Temp (00:00)"
+  : col === "night" ? ((NIGHT_FIELDS.find(f => f[0] === k) || [k, k])[1]) : col === "sup" ? k : "بند " + k;
+const shiftOf = (e, cur) => SHIFTS.includes(e && e.s) ? e.s
+  : (cur && SHIFTS.includes(cur.s) ? cur.s : (e && /^[12][abcdf]$/.test(e.by || "") ? e.by[1].toUpperCase() : "A"));
+
+async function connect(pass){
+  if (!app) {
+    const m = await Promise.all([import(SDK + "firebase-app.js"), import(SDK + "firebase-auth.js"), import(SDK + "firebase-firestore.js"),
+                                 CFG.appCheckKey ? import(SDK + "firebase-app-check.js") : null]);
+    FB = Object.assign({}, m[0], m[1], m[2]);
+    app = FB.initializeApp(CFG.firebase, "restore");
+    if (m[3]) m[3].initializeAppCheck(app, {provider: new m[3].ReCaptchaEnterpriseProvider(CFG.appCheckKey), isTokenAutoRefreshEnabled: true});
+    auth = FB.initializeAuth(app, {persistence: FB.inMemoryPersistence});
+    db = FB.getFirestore(app);                     // memory only: nothing stays in this browser
+  }
+  if (!auth.currentUser) await FB.signInWithEmailAndPassword(auth, "admin@" + DOMAIN, pass);
+}
+async function readAll(col){
+  const out = {}; const snap = await FB.getDocs(FB.collection(db, col));
+  snap.forEach(d => { out[d.id] = d.data(); }); return out;
+}
+
+// One item per reading (or per top-level number): what is missing in the database, and what differs.
+function compare(bk, cur){
+  const items = [];
+  const diff = (keys, bv, cv) => {
+    const add = {}, over = {};
+    for (const k of keys) {
+      const b = bv ? bv[k] : undefined, c = cv ? cv[k] : undefined;
+      if (!isNum(b)) continue;                    // the backup's empty boxes never clear anything
+      if (!isNum(c)) add[k] = b; else if (!same(b, c)) over[k] = {a: c, b};
+    }
+    return {add, over};
+  };
+  const push = (base, d) => { if (Object.keys(d.add).length || Object.keys(d.over).length) items.push(Object.assign(base, d)); };
+  // sheets/<date>_<g> = {date, month, g, swt, u:{unit:{slot:{s, st, v}}}}
+  for (const id in bk.sheets || {}) {
+    const b = bk.sheets[id]; if (!isObj(b)) continue;
+    const m = /^(.{10})_([0-3])$/.exec(id); if (!m || !DATE_RE.test(m[1]) || b.date !== m[1]) continue;
+    const g = Number(m[2]), c = cur.sheets[id] || {}, date = m[1];
+    if (isNum(b.swt)) push({col: "sheets", id, date, g, kind: "swt", unit: unitsOf(g)[0], slot: ""}, diff(["swt"], b, c));
+    for (const unit of unitsOf(g)) for (const slot of SLOTS) {
+      const be = isObj(b.u) && isObj(b.u[unit]) ? b.u[unit][slot] : null; if (!isObj(be) || !isObj(be.v)) continue;
+      const ce = isObj(c.u) && isObj(c.u[unit]) && isObj(c.u[unit][slot]) ? c.u[unit][slot] : null;
+      push({col: "sheets", id, date, g, kind: "e", unit, slot, be, ce}, diff(SHEET_KEYS, be.v, ce && ce.v));
+    }
+  }
+  // night/<date>_<dcr> = {date, month, dcr, swi, u:{unit:{s, v}}}; _0 = the station's S.W inlet temp
+  for (const id in bk.night || {}) {
+    const b = bk.night[id]; if (!isObj(b)) continue;
+    const m = /^(.{10})_([0-2])$/.exec(id); if (!m || !DATE_RE.test(m[1]) || b.date !== m[1]) continue;
+    const dcr = Number(m[2]), c = cur.night[id] || {}, date = m[1];
+    if (isNum(b.swi)) push({col: "night", id, date, dcr, kind: "swi", unit: dcr === 2 ? "D5A" : "D1A", slot: ""}, diff(["swi"], b, c));
+    if (!dcr) continue;
+    for (const unit of dcrUnits(dcr)) {
+      const be = isObj(b.u) ? b.u[unit] : null; if (!isObj(be) || !isObj(be.v)) continue;
+      const ce = isObj(c.u) && isObj(c.u[unit]) ? c.u[unit] : null;
+      push({col: "night", id, date, dcr, kind: "e", unit, slot: "", be, ce}, diff(NIGHT_KEYS, be.v, ce && ce.v));
+    }
+  }
+  // sup/<date>_<dcr> = {date, month, dcr, u:{unit:{tag: number}}}
+  for (const id in bk.sup || {}) {
+    const b = bk.sup[id]; if (!isObj(b)) continue;
+    const m = /^(.{10})_([12])$/.exec(id); if (!m || !DATE_RE.test(m[1]) || b.date !== m[1]) continue;
+    const dcr = Number(m[2]), c = cur.sup[id] || {}, date = m[1];
+    for (const unit of dcrUnits(dcr)) {
+      const bu = isObj(b.u) ? b.u[unit] : null; if (!isObj(bu)) continue;
+      push({col: "sup", id, date, dcr, kind: "sup", unit, slot: ""}, diff(SUP_TAGS, bu, isObj(c.u) ? c.u[unit] : null));
+    }
+  }
+  items.sort((x, y) => x.date.localeCompare(y.date) || x.col.localeCompare(y.col) || x.unit.localeCompare(y.unit) || SLOTS.indexOf(x.slot) - SLOTS.indexOf(y.slot));
+  return items;
+}
+
+const where = it => (it.col === "sheets" ? "Reading" : it.col === "night" ? "Night Reading" : "قراءات المشرف") +
+  " · " + (it.kind === "swt" ? "Sheet " + (it.g + 1) : it.kind === "swi" ? (it.dcr ? "DCR " + it.dcr : "Station") : it.unit) +
+  (it.slot ? " · " + it.slot.slice(0, 2) + ":" + it.slot.slice(2) : "");
+function render(){
+  const adds = [], overs = [];
+  plan.items.forEach((it, i) => {
+    for (const k in it.add) adds.push([it, k]);
+    for (const k in it.over) overs.push([it, k, i]);
+  });
+  const days = new Set(plan.items.map(it => it.date)).size;
+  $("sum").innerHTML = [[adds.length, "رقم ناقص بيرجع"], [overs.length, "رقم موجود يختلف"], [days, "يوم فيه فرق"], [plan.docs, "مستند بالنسخة"]]
+    .map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`).join("");
+  $("addsum").textContent = adds.length ? "عرض " + adds.length + " رقم" : "ما في أرقام ناقصة";
+  $("addt").innerHTML = `<thead><tr><th>التاريخ</th><th>القراءة</th><th>الخانة</th><th>بالنسخة</th></tr></thead><tbody>` +
+    adds.slice(0, 3000).map(([it, k]) => `<tr><td class="n">${it.date}</td><td>${esc(where(it))}</td><td>${esc(nameOf(it.col, k))}</td><td class="n new">${fmt(it.add[k])}</td></tr>`).join("") +
+    (adds.length > 3000 ? `<tr><td colspan="4">… و ${adds.length - 3000} غيرها</td></tr>` : "") + `</tbody>`;
+  $("ovt").innerHTML = overs.length ? `<thead><tr><th></th><th>التاريخ</th><th>القراءة</th><th>الخانة</th><th>الحالي</th><th>بالنسخة</th></tr></thead><tbody>` +
+    overs.map(([it, k, i]) => `<tr><td><input type="checkbox" data-i="${i}" data-k="${esc(k)}" aria-label="اكتب رقم النسخة فوق الحالي"></td><td class="n">${it.date}</td><td>${esc(where(it))}</td><td>${esc(nameOf(it.col, k))}</td><td class="n old">${fmt(it.over[k].a)}</td><td class="n new">${fmt(it.over[k].b)}</td></tr>`).join("") + `</tbody>`
+    : `<tbody><tr><td>ما في أرقام موجودة تختلف عن النسخة.</td></tr></tbody>`;
+  $("res").hidden = false; $("ok").hidden = true;
+  plan.nAdd = adds.length; plan.nOver = overs.length;
+  sel();
+}
+const picked = () => [...document.querySelectorAll("#ovt input[type=checkbox]:checked")].map(x => [Number(x.dataset.i), x.dataset.k]);
+function sel(){
+  const n = picked().length;
+  $("selc").textContent = plan.nOver ? "مختار " + n + " من " + plan.nOver : "";
+  $("go").disabled = !(plan.nAdd + n); $("ok").hidden = true;
+  $("go").textContent = "استرجاع " + plan.nAdd + " رقم ناقص" + (n ? " و" + n + " رقم فوق الموجود" : "");
+}
+
+$("cmp").addEventListener("click", async () => {
+  const pass = $("pass").value, f = $("file").files[0];
+  if (!pass) return say("اكتب كلمة السر.");
+  if (!f) return say("اختر ملف النسخة الاحتياطية.");
+  $("cmp").disabled = true; $("res").hidden = true; say("يقرا الملف…");
+  try {
+    let bk;
+    try { bk = JSON.parse(await f.text()); } catch (e) { return say("الملف مو JSON صحيح."); }
+    if (!isObj(bk) || bk.app !== "Reading" || !isObj(bk.collections)) return say("هذا مو ملف نسخة احتياطية من Reading.");
+    say("يدخل ويقرا قاعدة البيانات…");
+    await connect(pass);
+    const cur = {sheets: await readAll("sheets"), night: await readAll("night"), sup: await readAll("sup")};
+    const c = bk.collections, items = compare(c, cur);
+    plan = {items, docs: ["sheets", "night", "sup"].reduce((n, k) => n + Object.keys(isObj(c[k]) ? c[k] : {}).length, 0), at: bk.at};
+    say("النسخة: " + String(bk.at || "").slice(0, 16).replace("T", " ") + (items.length ? "" : "\nقاعدة البيانات فيها كل أرقام النسخة. ما في شي يحتاج يرجع."));
+    render();
+  } catch (e) {
+    const code = (e && e.code) || "";
+    say(/invalid|wrong|not-found|user-not/.test(code) ? "كلمة السر غلط." : "ما قدرنا نقارن: " + (code || e.message));
+  } finally { $("cmp").disabled = false; }
+});
+$("ovt").addEventListener("change", sel);
+$("all").addEventListener("click", () => { document.querySelectorAll("#ovt input[type=checkbox]").forEach(x => { x.checked = true; }); sel(); });
+$("none").addEventListener("click", () => { document.querySelectorAll("#ovt input[type=checkbox]").forEach(x => { x.checked = false; }); sel(); });
+$("go").addEventListener("click", () => {
+  const n = picked().length;
+  $("ok").hidden = false;
+  $("ok").textContent = "تأكيد: يرجع " + plan.nAdd + " رقم ناقص" + (n ? "، ويكتب " + n + " رقم من النسخة فوق الأرقام الحالية" : "");
+  $("ok").focus();
+});
+
+// The writes, one reading at a time and in the shape the rules ask for (by = admin, at = server time).
+function writesOf(it, vals){
+  const ST = FB.serverTimestamp(), month = it.date.slice(0, 7), out = [];
+  if (it.kind === "swt") return [{date: it.date, month, g: it.g, swt: vals.swt}];
+  if (it.kind === "swi") return [{date: it.date, month, dcr: it.dcr, swi: vals.swi}];
+  if (it.kind === "sup") return [{date: it.date, month, dcr: it.dcr, u: {[it.unit]: vals}}];
+  const keys = Object.keys(vals), fresh = !it.ce;
+  for (let i = 0; i < keys.length; i += CHUNK) {
+    const v = {}; for (const k of keys.slice(i, i + CHUNK)) v[k] = vals[k];
+    const e = {s: shiftOf(it.be, it.ce), v, by: "admin", at: ST};
+    if (fresh && !i) { e.f = ST; if (it.col === "sheets") e.st = "run"; }
+    out.push(it.col === "sheets" ? {date: it.date, month, g: it.g, u: {[it.unit]: {[it.slot]: e}}, w: {u: it.unit, s: it.slot}}
+                                 : {date: it.date, month, dcr: it.dcr, u: {[it.unit]: e}, w: it.unit});
+  }
+  return out;
+}
+$("ok").addEventListener("click", async () => {
+  $("ok").hidden = true; $("go").disabled = true; $("cmp").disabled = true;
+  const chosen = new Map(); for (const [i, k] of picked()) { if (!chosen.has(i)) chosen.set(i, []); chosen.get(i).push(k); }
+  // one queue per document (its writes in order), several documents at once
+  const byDoc = new Map(), logs = [];
+  plan.items.forEach((it, i) => {
+    const vals = Object.assign({}, it.add), ch = [];
+    for (const k of chosen.get(i) || []) { vals[k] = it.over[k].b; ch.push({k, a: it.over[k].a, b: it.over[k].b}); }
+    if (!Object.keys(vals).length) return;
+    const key = it.col + "/" + it.id; if (!byDoc.has(key)) byDoc.set(key, []);
+    byDoc.get(key).push({it, writes: writesOf(it, vals), n: Object.keys(vals).length});
+    if (ch.length && it.col !== "sup") logs.push({it, ch});
+  });
+  const queues = [...byDoc.entries()]; let done = 0, nums = 0, bad = [];
+  const total = queues.reduce((n, q) => n + q[1].length, 0);
+  say("يرجّع… 0 / " + total);
+  const worker = async () => {
+    while (queues.length) {
+      const [key, list] = queues.shift(), [col, id] = key.split("/");
+      for (const x of list) {
+        try { for (const w of x.writes) await FB.setDoc(FB.doc(db, col, id), w, {merge: true}); nums += x.n; }
+        catch (e) { bad.push(where(x.it) + " " + x.it.date + ": " + ((e && e.code) || e.message)); }
+        done++; if (done % 10 === 0 || done === total) say("يرجّع… " + done + " / " + total);
+      }
+    }
+  };
+  await Promise.all(Array.from({length: 6}, worker));
+  // the edit log: every number written over an existing one
+  for (const {it, ch} of logs) {
+    const id = "restore-" + Date.now().toString(36) + Math.floor(Math.random() * 1e8).toString(36);
+    await FB.setDoc(FB.doc(db, "log", id), {date: it.date, month: it.date.slice(0, 7), kind: it.col === "sheets" ? "sheet" : "night",
+      unit: it.unit, slot: it.slot || "", ch: ch.slice(0, 40), by: "admin", s: "", t0: FB.serverTimestamp(), at: FB.serverTimestamp()}).catch(() => {});
+  }
+  // check: compare again with what is stored now
+  let left = null;
+  try {
+    const cur = {sheets: await readAll("sheets"), night: await readAll("night"), sup: await readAll("sup")};
+    left = 0;
+    plan.items.forEach((it, i) => {
+      const c = it.col === "sheets" ? cur.sheets[it.id] : it.col === "night" ? cur.night[it.id] : cur.sup[it.id];
+      const v = !c ? {} : it.kind === "e" ? ((it.col === "sheets" ? (c.u && c.u[it.unit] && c.u[it.unit][it.slot]) : (c.u && c.u[it.unit])) || {}).v || {}
+        : it.kind === "sup" ? (c.u && c.u[it.unit]) || {} : c;
+      for (const k in it.add) if (!same(v[k], it.add[k])) left++;
+      for (const k of chosen.get(i) || []) if (!same(v[k], it.over[k].b)) left++;
+    });
+  } catch (e) {}
+  say("خلص: رجع " + nums + " رقم." + (left === null ? "" : left ? "\n" + left + " رقم ما رجع، شوف تحت." : "\nتأكدنا: كل الأرقام المختارة موجودة الحين بقاعدة البيانات ✓") +
+      (bad.length ? "\nما انكتب:\n" + bad.slice(0, 20).join("\n") : ""));
+  $("res").hidden = true; $("cmp").disabled = false;
+  await FB.signOut(auth).catch(() => {});
+});
+</script>
+</body>
+</html>
