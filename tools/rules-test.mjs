@@ -70,7 +70,7 @@ if (process.env.PROBE) {
   };
   // padding: N extra "true &&" in front of the sheets create/update rules; the largest N that still passes
   // tells how much of the 1000 the write itself uses
-  const pad = (src, N) => src.replace("    match /sheets/{id} {", "    function pad() {\n      return " + Array(N + 1).fill("true").join(" && ") + ";\n    }\n    match /sheets/{id} {")
+  const pad = (src, N) => src.replace("    match /sheets/{id} {", "    function pad() {\n      return " + Array(N + 1).fill("request.resource.data.get('g', 0) is int").join(" && ") + ";\n    }\n    match /sheets/{id} {")
     .replace("allow create: if sheetValid(id, {})", "allow create: if pad() && sheetValid(id, {})")
     .replace("allow update: if sheetValid(id, resource.data", "allow update: if pad() && sheetValid(id, resource.data");
   const put = src => fetch(`http://${host}/emulator/v1/projects/demo-${P}:securityRules`, {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({rules: {files: [{name: "firestore.rules", content: src}]}})});
@@ -90,7 +90,7 @@ if (process.env.PROBE) {
   for (const [name, src] of Object.entries(variants)) {
     const out = [];
     for (const [kind, k] of [["shift", 1], ["admin", 1], ["admin", 2]]) {
-      let lo = -1, hi = 1000;                     // lo passes (-1: not even with 0), hi fails
+      let lo = -1, hi = 400;                     // lo passes (-1: not even with 0), hi fails
       await put(pad(src, 0)); if (!(await tryWrite(kind, k))) { out.push(kind + k + ":fails"); continue; }
       lo = 0;
       while (hi - lo > 8) { const mid = (lo + hi) >> 1; await put(pad(src, mid)); if (await tryWrite(kind, k)) lo = mid; else hi = mid; }
