@@ -58,8 +58,17 @@ const env = await initializeTestEnvironment({projectId: "demo-" + P, firestore: 
 if (process.env.PROBE) {
   const v = Object.fromEntries(Array.from({length: 25}, (_, i) => [String(i + 1), i + 0.5]));
   const pdb = env.authenticatedContext("u-admin", {email: "admin" + DOM}).firestore();
-  try { await setDoc(doc(pdb, "sheets", dayOf(m) + "_2"), {date: dayOf(m), month: dayOf(m).slice(0, 7), g: 2, u: {D5A: {"0800": {s: "B", st: "run", v, by: "admin", at: serverTimestamp(), f: serverTimestamp()}}}}); console.log("probe write ok"); }
-  catch (e) { console.log("probe write refused"); }
+  const pe = (who, s) => ({s, st: "run", v, by: who, at: serverTimestamp(), f: serverTimestamp()});
+  const sl = slotsAt(m), d0 = dayOf(m);
+  const data = process.env.PROBE === "2"
+    ? {date: d0, month: d0.slice(0, 7), g: 2, u: {D5A: {"0800": pe("admin", "B"), "1200": pe("admin", "B")}}}
+    : process.env.PROBE === "s"
+    ? {date: d0, month: d0.slice(0, 7), g: 0, u: {D1A: {[sl[0]]: pe("1" + D, D.toUpperCase())}}}
+    : {date: d0, month: d0.slice(0, 7), g: 2, u: {D5A: {"0800": pe("admin", "B")}}};
+  const who = process.env.PROBE === "s" ? "1" + D : "admin";
+  const wdb = env.authenticatedContext("u-" + who, {email: who + DOM}).firestore();
+  try { await setDoc(doc(wdb, "sheets", d0 + "_" + data.g), data); console.log("probe write ok"); }
+  catch (e) { console.log("probe write refused: " + String(e.message).replace(/\s+/g, " ").slice(0, 300)); }
   const host = process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080";
   const cov = await (await fetch(`http://${host}/emulator/v1/projects/demo-${P}:ruleCoverage`)).json();
   const byLine = {}; let total = 0;
@@ -67,8 +76,7 @@ if (process.env.PROBE) {
   const lines = rules.split("\n");
   console.log("total evaluations:", total);
   for (const [l, n] of Object.entries(byLine).sort((a, b) => b[1] - a[1]).slice(0, 30)) console.log(String(n).padStart(5), "L" + l, (lines[l - 1] || "").trim().slice(0, 90));
-  const errs = (cov.report || []).filter(r => (r.values || []).some(x => x.value && x.value.error !== undefined || JSON.stringify(x).includes("rror")));
-  for (const r of errs.slice(0, 10)) console.log("ERR L" + r.sourcePosition.line + ":" + r.sourcePosition.column, JSON.stringify(r.values).slice(0, 200));
+  for (const r of cov.report || []) { const j = JSON.stringify(r.values); if (/rror|false/.test(j)) console.log("L" + r.sourcePosition.line + ":" + r.sourcePosition.column, j.slice(0, 160)); }
   await env.cleanup(); process.exit(0);
 }
 let real = {sheets: {}, night: {}, config: {}};
