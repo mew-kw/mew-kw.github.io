@@ -131,8 +131,8 @@ service cloud.firestore {
     function entryOk(e, old) {
       return e is map
         && e.keys().hasAll(['s', 'v', 'by', 'at'])
-        && e.s is string
-        && (isAdmin() ? e.s in ['A', 'B', 'C', 'D', 'F'] : e.s == acct()[1:2].upper())
+        && e.s in ['A', 'B', 'C', 'D', 'F']
+        && (isAdmin() || request.auth.token.email.matches('[12]' + {'A': 'a', 'B': 'b', 'C': 'c', 'D': 'd', 'F': 'f'}[e.s] + '@dcr-log[.]example'))
         && e.by == acct()
         && e.at == request.time
         && (e.get('f', null) == request.time || e.get('f', null) == old.get('f', null));
