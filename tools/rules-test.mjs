@@ -11,7 +11,8 @@ const P = "dcr-log", DOM = "@dcr-log.example";
 const rules = fs.readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
 
 /* ---------- real data (read only) ---------- */
-const tok = execSync("gcloud auth print-access-token").toString().trim();
+let tok = "";
+try { tok = execSync("gcloud auth print-access-token", {stdio: ["ignore", "pipe", "ignore"], timeout: 20000}).toString().trim(); } catch (e) {}
 const BASE = `https://firestore.googleapis.com/v1/projects/${P}/databases/(default)/documents/`;
 function val(v){
   if ("nullValue" in v) return null;
@@ -54,7 +55,21 @@ console.log(`now: duty ${D.toUpperCase()}, sheet ${date}, open times [${slots}],
 
 const env = await initializeTestEnvironment({projectId: "demo-" + P, firestore: {rules}});
 let real = {sheets: {}, night: {}, config: {}};
-for (const c of Object.keys(real)) real[c] = await readAll(c);
+if (tok) { for (const c of Object.keys(real)) real[c] = await readAll(c); }
+else {
+  // no gcloud sign-in: sample documents in every shape the app has written since it started
+  console.log("(no gcloud token: using sample documents shaped like the real ones)");
+  const T = Timestamp.fromMillis(Date.now() - 3600e3), y = dayOf(m - 1440);
+  const all = o => Object.fromEntries(Array.from({length: 25}, (_, i) => [String(i + 1), i % 3 ? 10 + i : null]));
+  real.sheets[y + "_0"] = {date: y, month: y.slice(0, 7), g: 0, swt: 29.5, u: {
+    D1A: {"0800": {s: "A", st: "run", v: all(), by: "1a", at: T, f: T}, "1200": {s: "A", st: "SB", v: {}, by: "admin", at: T}},
+    D1B: {"1600": {s: "B", st: "run", v: {"1": 3}, by: "shift-b", at: Date.now() - 9e6}}}};
+  real.sheets[date + "_1"] = {date, month, g: 1, u: {D3A: {"0800": {s: "C", st: "run", v: all(), by: "1c", at: T, f: T}}}};
+  real.sheets[date + "_3"] = {date, month, g: 3, u: {D8B: {"0500": {s: "D", st: "AM", v: {"5": 1.5}, by: "2d", at: T, f: T}}}};
+  real.night[y + "_1"] = {date: y, month: y.slice(0, 7), dcr: 1, swi: 30, u: {D1A: {v: {h: 24, dp: 900, st: 25}, s: "B", by: "1b", at: T, f: T}}};
+  real.night[y + "_2"] = {date: y, month: y.slice(0, 7), dcr: 2, u: {D5A: {v: {h: 24}, s: "B", by: "admin", at: T, f: T}}};
+  real.config.main = {nightFrom: 1380, nightTo: 420};
+}
 await env.withSecurityRulesDisabled(async ctx => {
   const db = ctx.firestore();
   for (const c of Object.keys(real)) for (const id in real[c]) await setDoc(doc(db, c, id), real[c][id]);
