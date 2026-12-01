@@ -95,25 +95,30 @@ service cloud.firestore {
     // {s: حرف الشفت, st, v: {الأرقام}, by: اسم الحساب, at: وقت الحفظ, f: أول مرة انكتبت}
     // s لازم يكون حرف الحساب نفسه (المشرف أي حرف شفت)، by اسم الحساب، at وقت السيرفر، f وقت السيرفر أو نفس القديم،
     // وكل رقم داخل v رقم أو فاضي (null). تنفحص بس القراءات اللي تغيرت، واللي انمسحت مسموح.
-    function num(v, k) {
-      return v.get(k, null) == null || v.get(k, null) is number;
-    }
+    // (Firestore يحسب كل خطوة، وحده 1000 بالطلب: عشان كذا تنفحص بس المقطرات والأوقات اللي تغيرت، بـdiff)
     function sheetNums(v) {
       return v is map
         && v.keys().hasOnly(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25'])
-        && num(v, '1') && num(v, '2') && num(v, '3') && num(v, '4') && num(v, '5')
-        && num(v, '6') && num(v, '7') && num(v, '8') && num(v, '9') && num(v, '10')
-        && num(v, '11') && num(v, '12') && num(v, '13') && num(v, '14') && num(v, '15')
-        && num(v, '16') && num(v, '17') && num(v, '18') && num(v, '19') && num(v, '20')
-        && num(v, '21') && num(v, '22') && num(v, '23') && num(v, '24') && num(v, '25');
+        && (v.get('1', 0) is number || v['1'] == null) && (v.get('2', 0) is number || v['2'] == null) && (v.get('3', 0) is number || v['3'] == null)
+        && (v.get('4', 0) is number || v['4'] == null) && (v.get('5', 0) is number || v['5'] == null) && (v.get('6', 0) is number || v['6'] == null)
+        && (v.get('7', 0) is number || v['7'] == null) && (v.get('8', 0) is number || v['8'] == null) && (v.get('9', 0) is number || v['9'] == null)
+        && (v.get('10', 0) is number || v['10'] == null) && (v.get('11', 0) is number || v['11'] == null) && (v.get('12', 0) is number || v['12'] == null)
+        && (v.get('13', 0) is number || v['13'] == null) && (v.get('14', 0) is number || v['14'] == null) && (v.get('15', 0) is number || v['15'] == null)
+        && (v.get('16', 0) is number || v['16'] == null) && (v.get('17', 0) is number || v['17'] == null) && (v.get('18', 0) is number || v['18'] == null)
+        && (v.get('19', 0) is number || v['19'] == null) && (v.get('20', 0) is number || v['20'] == null) && (v.get('21', 0) is number || v['21'] == null)
+        && (v.get('22', 0) is number || v['22'] == null) && (v.get('23', 0) is number || v['23'] == null) && (v.get('24', 0) is number || v['24'] == null)
+        && (v.get('25', 0) is number || v['25'] == null);
     }
     function nightNums(v) {
       return v is map
         && v.keys().hasOnly(['h', 'dp', 'dc', 'cr', 'sp', 'cc', 'bp', 'bi', 'bo', 'br', 'mk', 'sw', 'st', 'it', 'ch', 'ss', 'lb', 'bc', 'lp'])
-        && num(v, 'h') && num(v, 'dp') && num(v, 'dc') && num(v, 'cr') && num(v, 'sp')
-        && num(v, 'cc') && num(v, 'bp') && num(v, 'bi') && num(v, 'bo') && num(v, 'br')
-        && num(v, 'mk') && num(v, 'sw') && num(v, 'st') && num(v, 'it') && num(v, 'ch')
-        && num(v, 'ss') && num(v, 'lb') && num(v, 'bc') && num(v, 'lp');
+        && (v.get('h', 0) is number || v['h'] == null) && (v.get('dp', 0) is number || v['dp'] == null) && (v.get('dc', 0) is number || v['dc'] == null)
+        && (v.get('cr', 0) is number || v['cr'] == null) && (v.get('sp', 0) is number || v['sp'] == null) && (v.get('cc', 0) is number || v['cc'] == null)
+        && (v.get('bp', 0) is number || v['bp'] == null) && (v.get('bi', 0) is number || v['bi'] == null) && (v.get('bo', 0) is number || v['bo'] == null)
+        && (v.get('br', 0) is number || v['br'] == null) && (v.get('mk', 0) is number || v['mk'] == null) && (v.get('sw', 0) is number || v['sw'] == null)
+        && (v.get('st', 0) is number || v['st'] == null) && (v.get('it', 0) is number || v['it'] == null) && (v.get('ch', 0) is number || v['ch'] == null)
+        && (v.get('ss', 0) is number || v['ss'] == null) && (v.get('lb', 0) is number || v['lb'] == null) && (v.get('bc', 0) is number || v['bc'] == null)
+        && (v.get('lp', 0) is number || v['lp'] == null);
     }
     function entryOk(e, old) {
       return e is map
@@ -130,34 +135,41 @@ service cloud.firestore {
         && e.get('st', 'run') in ['run', 'SB', 'AM', 'NA']
         && sheetNums(e.v);
     }
-    function slotOk(a, b, k) {
-      return a.get(k, null) == b.get(k, null) || a.get(k, null) == null || sheetEntryOk(a[k], b.get(k, {}));
+    function nightEntryOk(e, old) {
+      return entryOk(e, old)
+        && e.keys().hasOnly(['s', 'v', 'by', 'at', 'f'])
+        && nightNums(e.v);
     }
-    function unitOk(after, before, u) {
-      let a = after.get(u, {});
-      let b = before.get(u, {});
-      return a == b
-        || (a is map
-          && a.keys().hasOnly(['0800', '1200', '1600', '2000', '0100', '0500'])
-          && slotOk(a, b, '0800') && slotOk(a, b, '1200') && slotOk(a, b, '1600')
-          && slotOk(a, b, '2000') && slotOk(a, b, '0100') && slotOk(a, b, '0500'));
+    // مقطرة وحدة بالورقة: الأوقات اللي تغيرت بس
+    function unitOk(a, b) {
+      let ch = a.diff(b).affectedKeys();
+      return ch.hasOnly(['0800', '1200', '1600', '2000', '0100', '0500'])
+        && (!('0800' in ch) || a.get('0800', null) == null || sheetEntryOk(a['0800'], b.get('0800', {})))
+        && (!('1200' in ch) || a.get('1200', null) == null || sheetEntryOk(a['1200'], b.get('1200', {})))
+        && (!('1600' in ch) || a.get('1600', null) == null || sheetEntryOk(a['1600'], b.get('1600', {})))
+        && (!('2000' in ch) || a.get('2000', null) == null || sheetEntryOk(a['2000'], b.get('2000', {})))
+        && (!('0100' in ch) || a.get('0100', null) == null || sheetEntryOk(a['0100'], b.get('0100', {})))
+        && (!('0500' in ch) || a.get('0500', null) == null || sheetEntryOk(a['0500'], b.get('0500', {})));
     }
     function sheetEntriesOk(after, before, g) {
-      let units = unitsOf(g);
-      return unitOk(after, before, units[0]) && unitOk(after, before, units[1])
-        && unitOk(after, before, units[2]) && unitOk(after, before, units[3]);
-    }
-    function nightUnitOk(a, b, u) {
-      return a.get(u, null) == b.get(u, null)
-        || a.get(u, null) == null
-        || (entryOk(a[u], b.get(u, {}))
-          && a[u].keys().hasOnly(['s', 'v', 'by', 'at', 'f'])
-          && nightNums(a[u].v));
+      let u = unitsOf(g);
+      let ch = after.diff(before).affectedKeys();
+      return (!(u[0] in ch) || unitOk(after.get(u[0], {}), before.get(u[0], {})))
+        && (!(u[1] in ch) || unitOk(after.get(u[1], {}), before.get(u[1], {})))
+        && (!(u[2] in ch) || unitOk(after.get(u[2], {}), before.get(u[2], {})))
+        && (!(u[3] in ch) || unitOk(after.get(u[3], {}), before.get(u[3], {})));
     }
     function nightEntriesOk(a, b, n) {
       let u = dcrUnits(n);
-      return nightUnitOk(a, b, u[0]) && nightUnitOk(a, b, u[1]) && nightUnitOk(a, b, u[2]) && nightUnitOk(a, b, u[3])
-        && nightUnitOk(a, b, u[4]) && nightUnitOk(a, b, u[5]) && nightUnitOk(a, b, u[6]) && nightUnitOk(a, b, u[7]);
+      let ch = a.diff(b).affectedKeys();
+      return (!(u[0] in ch) || a.get(u[0], null) == null || nightEntryOk(a[u[0]], b.get(u[0], {})))
+        && (!(u[1] in ch) || a.get(u[1], null) == null || nightEntryOk(a[u[1]], b.get(u[1], {})))
+        && (!(u[2] in ch) || a.get(u[2], null) == null || nightEntryOk(a[u[2]], b.get(u[2], {})))
+        && (!(u[3] in ch) || a.get(u[3], null) == null || nightEntryOk(a[u[3]], b.get(u[3], {})))
+        && (!(u[4] in ch) || a.get(u[4], null) == null || nightEntryOk(a[u[4]], b.get(u[4], {})))
+        && (!(u[5] in ch) || a.get(u[5], null) == null || nightEntryOk(a[u[5]], b.get(u[5], {})))
+        && (!(u[6] in ch) || a.get(u[6], null) == null || nightEntryOk(a[u[6]], b.get(u[6], {})))
+        && (!(u[7] in ch) || a.get(u[7], null) == null || nightEntryOk(a[u[7]], b.get(u[7], {})));
     }
 
     // ورقة القراءات: مستند لكل تاريخ ولكل ورقة (4 مقطرات)، اسمه مثل 2026-11-11_1

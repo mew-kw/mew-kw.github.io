@@ -94,6 +94,9 @@ console.log("1) sheets: shift " + "1" + D);
 if (slots.length) {
   const sl = slots[slots.length - 1], id = date + "_0";
   await t("valid new reading", true, () => mset(s1, "sheets", id, sh("D1A", sl, e1())));
+  const v25 = Object.fromEntries(Array.from({length: 25}, (_, i) => [String(i + 1), i % 4 ? i * 1.5 : null]));
+  await t("full reading, 25 boxes", true, () => mset(s1, "sheets", id, sh("D2A", sl, e1({v: v25}))));
+  await t("both open times, 2 distillers, 25 boxes", true, () => mset(s1, "sheets", id, {date, month, g: 0, u: Object.fromEntries(["D2B", "D1B"].map(u => [u, Object.fromEntries(slots.map(x => [x, e1({v: v25})]))]))}));
   await t("change one number (f stays)", true, () => mset(s1, "sheets", id, sh("D1A", sl, {s: D.toUpperCase(), st: "run", v: {"1": 11}, by: "1" + D, at: ST()})));
   await t("s = another shift's letter", false, () => mset(s1, "sheets", id, sh("D1A", sl, e1({s: X.toUpperCase()}))));
   await t("by = admin", false, () => mset(s1, "sheets", id, sh("D1B", sl, e1({by: "admin"}))));
