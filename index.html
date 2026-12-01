@@ -953,7 +953,7 @@ async function loadPrevDay(date){
   if (!db || S.prevDay.date === prev) return;
   S.prevDay = {date: "", docs: {}};
   try {
-    const snap = await FB.getDocs(FB.query(FB.collection(db, "sheets"), FB.where("date", "==", prev)));
+    const snap = await getDay("sheets", prev);
     if (date !== S.date) return;
     const docs = {};
     snap.forEach(d => { const x = d.data(); if (x && Number.isInteger(x.g) && x.g >= 0 && x.g < GROUPS.length) docs[x.g] = x; });
@@ -1402,7 +1402,7 @@ async function onMonthly(){
   const month = S.monthly, btn = $("mo-get"); if (!month || !db) return;
   btn.disabled = true;
   try {
-    if (await monthFile(month)) { await commit(FB.setDoc(FB.doc(db, "config", "main"), {exported: month}, {merge:true})); S.cfg.exported = month; }
+    if (await monthFile(month)) { await commit(FB.setDoc(FB.doc(db, "config", "main"), {exported: month}, {merge:true}), "إعدادات الشهر"); S.cfg.exported = month; }
     renderMonthly();
   } catch (err) { $("mo-msg").textContent = "ما قدرنا نجهز الملف. جرّب مرة ثانية."; }
   finally { btn.disabled = false; }
@@ -1426,6 +1426,7 @@ function renderConn(){
 function renderNotice(){
   const el = $("notice"); let t = "", kind = "warn";
   if (S.fatal) { t = S.fatal; kind = "bad"; }
+  else if (S.rejected) { t = S.rejected.t; kind = "bad"; }
   else if (S.failed === "permission-denied") { t = "قاعدة البيانات رفضت هالحساب. المشرف يتأكد إن قواعد الحماية (Rules) منسوخة من ملف firestore.rules."; kind = "bad"; }
   else if (S.failed) { t = "ما قدرنا نجيب القراءات. حدّث الصفحة وجرّب مرة ثانية."; kind = "bad"; }
   else if (S.flushing) t = "يرفع القراءات قبل الخروج… لا تسكر الصفحة.";
@@ -1444,7 +1445,7 @@ function stopData(){
   S.night.docs = {}; S.night.loaded = false; S.night.dirty = false; S.night.swiDirty = false; S.sup.docs = {};
   S.cfgLoaded = false; S.arch = {year:0, meta:{}, loaded:false, open:"", data:null, src:"", live:null, busy:false}; S.log.rows = [];
   S.prevDay = {date:"", docs:{}}; S.nightY = {date:"", docs:{}}; CH.month = ""; CH.byDate = {}; CH.loaded = false;
-  S.docs = {}; S.stamps = {}; S.loaded = false; S.stale = false; S.failed = ""; S.ended = false; S.outHeld = false; S.week = {key:"", by:{}}; S.monthly = ""; monthlyFor = "";
+  S.docs = {}; S.stamps = {}; S.loaded = false; S.stale = false; S.failed = ""; S.ended = false; S.outHeld = false; S.week = {key:"", by:{}}; S.monthly = ""; monthlyFor = ""; S.rejected = null;
 }
 // The times a shift pressed "حفظ" on its last distiller. Only the admin can read them.
 function subscribeStamps(){
@@ -1465,6 +1466,25 @@ function subscribeStamps(){
     if (S.view === "review") renderMatrix();
   }, () => {});
 }
+// A shift account may read only its own DCR's documents (firestore.rules), so it asks for them by name:
+// sheets <date>_0 and _1 (DCR 1) or _2 and _3 (DCR 2), night <date>_<dcr>. The admin asks for the whole day.
+// Both give the same kind of snapshot (forEach, metadata.fromCache) to the code that reads them.
+const ownIds = (col, date) => col === "sheets" ? visibleGroups().map(g => sheetId(date, g)) : [date + "_" + S.dcr];
+const fakeSnap = (list, fromCache) => ({forEach: f => list.forEach(f), metadata: {fromCache}});
+function listenDay(col, date, opts, next, err){
+  if (S.role !== "shift") return FB.onSnapshot(FB.query(FB.collection(db, col), FB.where("date", "==", date)), opts, next, err);
+  const ids = ownIds(col, date), got = {}, cache = {}; let failed = false;
+  const offs = ids.map(id => FB.onSnapshot(FB.doc(db, col, id), opts, snap => {
+    got[id] = snap.exists() ? snap : null; cache[id] = !!(snap.metadata && snap.metadata.fromCache);
+    if (ids.every(i => i in cache)) next(fakeSnap(ids.map(i => got[i]).filter(Boolean), ids.some(i => cache[i])));
+  }, e => { if (!failed) { failed = true; err(e); } }));
+  return () => offs.forEach(u => { try { u(); } catch (e) {} });
+}
+async function getDay(col, date){
+  if (S.role !== "shift") return FB.getDocs(FB.query(FB.collection(db, col), FB.where("date", "==", date)));
+  const snaps = await Promise.all(ownIds(col, date).map(id => FB.getDoc(FB.doc(db, col, id))));
+  return fakeSnap(snaps.filter(x => x.exists()), false);
+}
 function subscribe(){
   if (unsub) { try { unsub(); } catch (e) {} unsub = null; }
   S.docs = {}; S.loaded = false; S.failed = "";
@@ -1473,7 +1493,7 @@ function subscribe(){
   if (!db || !S.role || !S.date) return;
   const date = S.date;
   loadPrevDay(date);
-  unsub = FB.onSnapshot(FB.query(FB.collection(db, "sheets"), FB.where("date", "==", date)), {includeMetadataChanges:true}, snap => {
+  unsub = listenDay("sheets", date, {includeMetadataChanges:true}, snap => {
     if (date !== S.date) return;
     const docs = {};
     snap.forEach(d => { const x = d.data({serverTimestamps:"estimate"}); if (x && Number.isInteger(x.g) && x.g >= 0 && x.g < GROUPS.length) docs[x.g] = x; });
@@ -1504,11 +1524,22 @@ function onData(){
   renderConn(); renderNotice(); renderMissing();
 }
 // A write that the server has not confirmed after 8 s is waiting for the network: it is kept on
-// the device and sent when the connection returns.
-function commit(p){
+// the device and sent when the connection returns. what: the reading it carries, for the message
+// if the server refuses it later.
+function commit(p, what){
   let queued = false;
-  p.catch(err => { if (queued) { S.failed = (err && err.code) || "error"; renderConn(); renderNotice(); } });
+  p.then(() => { if (S.rejected && S.rejected.what === what) { S.rejected = null; renderNotice(); } }, err => { if (queued) lateFail(err, what); });
   return Promise.race([p.then(() => "ok"), sleep(8000).then(() => { queued = true; return "queued"; })]);
+}
+// Said once the server has refused (or lost) a write that was waiting: which reading, and why.
+function lateFail(err, what){
+  const c = (err && err.code) || "", head = what ? "ما انحفظت " + what + "." : "ما انحفظ آخر تعديل.";
+  const why = c === "permission-denied"
+    ? (S.role === "shift" ? " قاعدة البيانات رفضتها: وقت دوام شفتك أو وقت هالقراءة خلص، أو فيها خانة مو صحيحة." : " قاعدة البيانات رفضتها: فيها خانة مو صحيحة.")
+    : " ما وصلت لقاعدة البيانات. تأكد من النت وجرّب مرة ثانية.";
+  const kept = c === "permission-denied" && /قراء|Night/.test(what || "") && !/^مسح/.test(what) ? " الأرقام محفوظة على الجهاز بزر \"ما انرفعت\"." : "";
+  S.rejected = {what, t: head + why + kept}; renderNotice(); toast(head + why);
+  clearTimeout(lateFail.t); lateFail.t = setTimeout(() => { S.rejected = null; renderNotice(); }, 120000);
 }
 function setSaving(on){ S.form.saving = on; renderMeta(); }
 
@@ -1619,7 +1650,7 @@ async function safeReplay(){
     const send = noFirst(r.data);
     if (!isObj(send.u) && !("swt" in send) && !("swi" in send) && it.col !== "sup") { safeDrop(k, sk); continue; }
     try {
-      const how = await commit(FB.setDoc(FB.doc(db, it.col, it.id), revive(send), {merge:true}));
+      const how = await commit(FB.setDoc(FB.doc(db, it.col, it.id), revive(send), {merge:true}), "قراءة محفوظة على الجهاز (" + String(it.data.date || "") + ")");
       if (how === "ok") { ok++; safeDrop(k, sk); }
     } catch (err) {
       // refused (its duty time is over): not tried again, but kept on the device for 30 days
@@ -1768,7 +1799,7 @@ async function doSave(){
     if ("swt" in data) { was.swt = S.form.sentSwt; S.form.sentSwt = f.sw; }
     logWrite("form", {kind:"sheet", date, unit, slot, s:S.shift},
       (data.u ? changes(LOGB.form.v, f.v, ITEMS.map(it => it[0])) : []).concat("swt" in data ? changes({swt:LOGB.form.swt}, {swt:f.sw}, ["swt"]) : []), key);
-    const how = await commit(p);
+    const how = await commit(p, "قراءة " + unit + " الساعة " + SLOT_LABEL[slot] + " (" + date + ")");
     if (S.form.key === key) {
       if (S.form.rev === rev) { S.form.dirty = false; S.form.swtDirty = false; }
       stat(how === "ok" ? "انحفظت " + unit + " الساعة " + SLOT_LABEL[slot] + " ✓" : "انحفظت على الجهاز، وبترتفع أول ما يرجع النت.", "good");
@@ -1820,7 +1851,7 @@ async function onDelete(){
   setSaving(true);
   try {
     const old = entryOf(unit, slot);
-    await commit(FB.setDoc(FB.doc(db, "sheets", sheetId(date, g)), {date, month:monthOf(date), g, u:{[unit]:{[slot]:FB.deleteField()}}}, {merge:true}));
+    await commit(FB.setDoc(FB.doc(db, "sheets", sheetId(date, g)), {date, month:monthOf(date), g, u:{[unit]:{[slot]:FB.deleteField()}}}, {merge:true}), "مسح قراءة " + unit + " الساعة " + SLOT_LABEL[slot]);
     if (old) logOnce({kind:"del", date, unit, slot, s:old.s}, changes(old.v, null, ITEMS.map(it => it[0])));
     S.form.dirty = false; S.form.swtDirty = false; S.form.saving = false;
     toast("انمسحت قراءة " + unit + " الساعة " + SLOT_LABEL[slot]); onData();
@@ -1947,7 +1978,7 @@ function subscribeNight(){
   S.night.docs = {}; S.night.loaded = false;
   if (!db || !S.role || !S.date) return;
   const date = S.date;
-  unsubN = FB.onSnapshot(FB.query(FB.collection(db, "night"), FB.where("date", "==", date)), snap => {
+  unsubN = listenDay("night", date, {}, snap => {
     if (date !== S.date) return;
     const docs = {};
     snap.forEach(d => { const x = d.data({serverTimestamps:"estimate"}); if (x && (x.dcr === 1 || x.dcr === 2)) docs[x.dcr] = x; });
@@ -1964,7 +1995,7 @@ async function loadNightY(date){
   if (!db || S.nightY.date === prev) return;
   S.nightY = {date: "", docs: {}};
   try {
-    const snap = await FB.getDocs(FB.query(FB.collection(db, "night"), FB.where("date", "==", prev)));
+    const snap = await getDay("night", prev);
     if (date !== S.date) return;
     const docs = {};
     snap.forEach(d => { const x = d.data(); if (x && (x.dcr === 1 || x.dcr === 2)) docs[x.dcr] = x; });
@@ -2135,7 +2166,7 @@ async function nightDoSave(){
     (N.dirty ? changes(LOGB.night.v, f.v, NIGHT_KEYS) : []).concat(N.swiDirty ? changes({swi:LOGB.night.swt}, {swi:f.swi}, ["swi"]) : []), key);
   N.saving = true;
   try {
-    const how = await commit(Promise.all(jobs));
+    const how = await commit(Promise.all(jobs), "Night Reading حق " + unit + " (" + date + ")");
     if (N.key === key) {
       if (N.rev === rev) { N.dirty = false; N.swiDirty = false; }
       nmsg(how === "ok" ? "انحفظت " + unit + " ✓" : "انحفظت على الجهاز، وبترتفع أول ما يرجع النت.", "good");
@@ -2175,7 +2206,7 @@ async function onNightWin(){
   const from = p("n-from"), to = p("n-to"), msg = $("n-winmsg");
   if (from === null || to === null || from === to) { msg.textContent = "اختر وقتين مختلفين."; return; }
   if (!nightWinOk(from, to)) { msg.textContent = "آخر وقت 07:00: بعدها شفت M يكتب على تاريخ بكرة. اختر نهاية قبل 07:00 أو عندها، وبعد وقت البداية."; return; }
-  try { await commit(FB.setDoc(FB.doc(db, "config", "main"), {nightFrom: from, nightTo: to}, {merge:true})); msg.textContent = "انحفظ: " + minTxt(from) + " – " + minTxt(to); }
+  try { await commit(FB.setDoc(FB.doc(db, "config", "main"), {nightFrom: from, nightTo: to}, {merge:true}), "وقت Night Reading"); msg.textContent = "انحفظ: " + minTxt(from) + " – " + minTxt(to); }
   catch (e) { msg.textContent = "ما انحفظ الوقت."; }
 }
 function wireNight(){
@@ -2245,7 +2276,7 @@ async function supSave(u){
     vals[SUP_TAGS[i]] = r.v;
   }
   const data = {date, month:monthOf(date), dcr, u:{[u]:vals}};
-  try { const how = await commit(safeSet("sup", date + "_" + dcr, data, "sup|" + date + "|" + u)); supMsg(how === "ok" ? "انحفظت " + u + " ✓" : "انحفظت على الجهاز.", "good"); }
+  try { const how = await commit(safeSet("sup", date + "_" + dcr, data, "sup|" + date + "|" + u), "قراءة المشرف " + u); supMsg(how === "ok" ? "انحفظت " + u + " ✓" : "انحفظت على الجهاز.", "good"); }
   catch (e) { supMsg("ما انحفظت " + u + ".", "bad"); }
 }
 function supText(){
@@ -2276,7 +2307,9 @@ function wireSup(){
 /* ---------- the monthly Distiller sheet (admin) ---------- */
 // Built here from the readings, without a template: same tables, rows, columns and formulas as the approved file.
 async function monthDocs(col, month){
-  const list = []; const snap = await FB.getDocs(FB.query(FB.collection(db, col), FB.where("month", "==", month)));
+  const w = [FB.where("month", "==", month)];
+  if (S.role === "shift" && col === "night") w.push(FB.where("dcr", "==", S.dcr));    // a shift may read its own DCR only
+  const list = []; const snap = await FB.getDocs(FB.query(FB.collection(db, col), ...w));
   snap.forEach(d => { const x = d.data(); if (x) list.push(x); }); return list;
 }
 function renderDistBtn(){ if (S.date) $("x-dist").textContent = sheetFileName(monthOf(S.date)).replace(/\.xlsx$/, ""); }
@@ -2321,7 +2354,7 @@ async function exportBackup(){
     setTimeout(() => URL.revokeObjectURL(url), 10000);
     xmsg("نزلت النسخة الاحتياطية: " + Object.keys(out.collections.sheets).length + " ورقة.", true);
     S.cfg.lastBackup = nowMs(); renderBackupNote(); $("bk-msg").textContent = "";
-    commit(FB.setDoc(FB.doc(db, "config", "main"), {lastBackup: FB.serverTimestamp()}, {merge:true})).catch(() => {});
+    commit(FB.setDoc(FB.doc(db, "config", "main"), {lastBackup: FB.serverTimestamp()}, {merge:true}), "وقت آخر نسخة احتياطية").catch(() => {});
     return true;
   } catch (err) { xmsg("ما قدرنا نسوي النسخة. جرّب مرة ثانية."); $("bk-msg").textContent = "ما قدرنا نسوي النسخة. جرّب مرة ثانية."; return false; }
   finally { btn.disabled = false; $("bk-get").disabled = false; }
@@ -2423,7 +2456,7 @@ async function saveArchive(month, data, old){
   for (let k = parts.length; old && k < (old.parts || 0); k++) b.delete(FB.doc(db, "archiveParts", month + "_" + k));
   const meta = {month, year:Number(month.slice(0, 4)), parts:parts.length, n:cov.total, nn, fp:fingerprint(data), at:FB.serverTimestamp(), by:"admin"};
   b.set(FB.doc(db, "archive", month), meta);
-  await commit(b.commit());
+  await commit(b.commit(), "نسخة أرشيف " + month);
   return Object.assign({}, meta, {at:nowMs()});
 }
 const cleanMeta = x => x && typeof x.month === "string" ? {month:x.month, parts:Number(x.parts) || 0, n:Number(x.n) || 0, nn:Number(x.nn) || 0, fp:String(x.fp || ""), at:msOf(x.at)} : null;
@@ -2680,7 +2713,8 @@ async function onPassword(ev){
 // live/<seat>: d1_1, d1_2 (DCR 1), d2_1, d2_2 (DCR 2), ad_1 … ad_5 (admin) = {a: "1d" or "admin", sid: this device, t: server time}
 // A signed-in device holds one seat and refreshes it every 90 s; a seat not refreshed for 4 minutes is free again.
 // firestore.rules enforce it on the server: a fresh seat of the same account held by another device cannot be taken.
-// The seats only say how many are in; the sign-in page reads them to show the count.
+// Each account reads only its own section's seats. The sign-in page reads liveN instead: the shift seats
+// without the account's name, {t, p}, p being the duty period of the account holding the seat.
 const LIVE_MAX = {1:2, 2:2, admin:5};
 const LIVE_STALE = 4 * 60000, LIVE_BEAT = 90000;
 const liveIds = k => k === "admin" ? [1, 2, 3, 4, 5].map(i => "ad_" + i) : [1, 2].map(i => "d" + k + "_" + i);
@@ -2691,11 +2725,16 @@ const SID = (() => {
 })();
 const L = {docs:null, unsub:null, slot:"", key:1, acct:"", beat:0, beating:false};
 const liveFresh = (x, now) => !!x && typeof x.a === "string" && isNum(msOf(x.t)) && now - msOf(x.t) < LIVE_STALE;
-// seats of this account held now by other devices (or by anyone, for the count on the sign-in page)
-function liveTaken(k, acct, all){
-  if (!L.docs) return 0;
-  const now = nowMs();
-  return liveIds(k).filter(id => { const x = L.docs[id]; return liveFresh(x, now) && x.a === acct && (all || x.sid !== SID); }).length;
+// duty periods counted from 07:00, 1 Jan 1970 (Kuwait time), as in firestore.rules
+const periodNo = ms => Math.floor((Math.floor((ms + 10800000) / 60000) - 420) / 480);
+// a shift in its 10 minutes after duty still holds its own period's seat
+function seatP(){ const now = nowMs(); return periodNo(S.role === "shift" && duty().shift !== S.shift ? now - 600000 : now); }
+const pubFresh = (x, now) => !!x && isNum(msOf(x.t)) && now - msOf(x.t) < LIVE_STALE && x.p === periodNo(now);
+// seats of a DCR held now by the shift on duty (sign-in page); skipMine: not the one this device held last
+function pubCount(n, skipMine){
+  if (!L.docs) return null;
+  const now = nowMs(), mine = skipMine ? ls("dcr.seat") : "";
+  return liveIds(n).filter(id => id !== mine && pubFresh(L.docs[id], now)).length;
 }
 const fullMsg = k => k === "admin"
   ? "حساب المشرف فيه 5 داخلين الحين، وهذا الحد. تقدر تدخل أول ما يطلع واحد."
@@ -2703,7 +2742,7 @@ const fullMsg = k => k === "admin"
 function watchLive(on){
   if (L.unsub) { try { L.unsub(); } catch (e) {} L.unsub = null; }
   if (!on || !db) return;
-  L.unsub = FB.onSnapshot(FB.collection(db, "live"),
+  L.unsub = FB.onSnapshot(FB.collection(db, "liveN"),
     snap => { const d = {}; snap.forEach(x => { d[x.id] = x.data(); }); L.docs = d; renderLive(); },
     () => { L.docs = null; renderLive(); });
 }
@@ -2711,7 +2750,7 @@ function renderLive(){
   const d = duty(), el = $("live"); if (!el) return;
   let h = `<div class="lv now"><span class="lv-k">الشفت المسموح الحين · ${d.period.toUpperCase()} <span dir="ltr">${RANGE[d.period]}</span></span><span class="lv-v" dir="ltr">${d.shift}</span></div>`;
   for (const n of [1, 2]) {
-    const c = L.docs ? liveTaken(n, n + d.shift.toLowerCase(), true) : null;
+    const c = pubCount(n, false);
     h += `<div class="lv${c !== null && c >= LIVE_MAX[n] ? " full" : ""}"><span class="lv-k">داخلين الحين · <span dir="ltr">DCR ${n}</span></span>` +
          `<span class="lv-v" dir="ltr">${c === null ? "–" : c + " / " + LIVE_MAX[n]}</span></div>`;
   }
@@ -2722,6 +2761,7 @@ function renderLive(){
 async function liveSet(id){
   const ref = FB.doc(db, "live", id), t0 = Date.now();
   await FB.setDoc(ref, {a:L.acct, sid:SID, t:FB.serverTimestamp()});
+  if (id[0] === "d") { ls("dcr.seat", id); FB.setDoc(FB.doc(db, "liveN", id), {t:FB.serverTimestamp(), p:seatP()}).catch(() => {}); }
   const t1 = Date.now();
   if (t1 - t0 > 8000) return;
   FB.getDocFromCache(ref).then(s => {
@@ -2803,7 +2843,8 @@ function signOutNow(msg){
     S.form.dirty = false; S.form.swtDirty = false;
     stopBeat();
     const id = L.slot; L.slot = "";
-    if (id && db) await Promise.race([FB.deleteDoc(FB.doc(db, "live", id)).catch(() => {}), sleep(1500)]);
+    if (id && db) await Promise.race([Promise.all([FB.deleteDoc(FB.doc(db, "live", id)).catch(() => {}),
+      id[0] === "d" ? FB.deleteDoc(FB.doc(db, "liveN", id)).catch(() => {}) : null]), sleep(1500)]);
     await FB.signOut(auth).catch(() => {});
     return true;
   })().finally(() => { outP = null; });
@@ -2853,7 +2894,7 @@ async function onLogin(ev){
   const wait = lockLeft();
   if (wait) return lmsg("محاولات غلط وايد. جرّب بعد " + Math.ceil(wait / 60000) + " دقيقة.");
   const k = S.acc === "admin" ? "admin" : S.accDcr;
-  if (liveTaken(k, S.acc === "admin" ? "admin" : S.accDcr + S.acc.toLowerCase()) >= LIVE_MAX[k]) return lmsg(fullMsg(k));
+  if (k !== "admin" && pubCount(k, true) >= LIVE_MAX[k]) return lmsg(fullMsg(k));     // the admin's seats are checked after sign-in
   $("login").disabled = true; lmsg("");
   touch(true);
   try { await FB.signInWithEmailAndPassword(auth, emailOf(S.acc, S.accDcr), pass); $("pass").value = ""; clearFail(); ls("dcr.acc", S.acc); ls("dcr.accdcr", String(S.accDcr)); }

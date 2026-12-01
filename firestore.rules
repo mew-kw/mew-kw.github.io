@@ -91,6 +91,75 @@ service cloud.firestore {
       return shiftMin(request.time.toMillis());
     }
 
+    // ---------- شكل القراءة الوحدة ----------
+    // {s: حرف الشفت, st, v: {الأرقام}, by: اسم الحساب, at: وقت الحفظ, f: أول مرة انكتبت}
+    // s لازم يكون حرف الحساب نفسه (المشرف أي حرف شفت)، by اسم الحساب، at وقت السيرفر، f وقت السيرفر أو نفس القديم،
+    // وكل رقم داخل v رقم أو فاضي (null). تنفحص بس القراءات اللي تغيرت، واللي انمسحت مسموح.
+    function num(v, k) {
+      return v.get(k, null) == null || v.get(k, null) is number;
+    }
+    function sheetNums(v) {
+      return v is map
+        && v.keys().hasOnly(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25'])
+        && num(v, '1') && num(v, '2') && num(v, '3') && num(v, '4') && num(v, '5')
+        && num(v, '6') && num(v, '7') && num(v, '8') && num(v, '9') && num(v, '10')
+        && num(v, '11') && num(v, '12') && num(v, '13') && num(v, '14') && num(v, '15')
+        && num(v, '16') && num(v, '17') && num(v, '18') && num(v, '19') && num(v, '20')
+        && num(v, '21') && num(v, '22') && num(v, '23') && num(v, '24') && num(v, '25');
+    }
+    function nightNums(v) {
+      return v is map
+        && v.keys().hasOnly(['h', 'dp', 'dc', 'cr', 'sp', 'cc', 'bp', 'bi', 'bo', 'br', 'mk', 'sw', 'st', 'it', 'ch', 'ss', 'lb', 'bc', 'lp'])
+        && num(v, 'h') && num(v, 'dp') && num(v, 'dc') && num(v, 'cr') && num(v, 'sp')
+        && num(v, 'cc') && num(v, 'bp') && num(v, 'bi') && num(v, 'bo') && num(v, 'br')
+        && num(v, 'mk') && num(v, 'sw') && num(v, 'st') && num(v, 'it') && num(v, 'ch')
+        && num(v, 'ss') && num(v, 'lb') && num(v, 'bc') && num(v, 'lp');
+    }
+    function entryOk(e, old) {
+      return e is map
+        && e.keys().hasAll(['s', 'v', 'by', 'at'])
+        && e.s is string
+        && (isAdmin() ? e.s in ['A', 'B', 'C', 'D', 'F'] : e.s == acct()[1:2].upper())
+        && e.by == acct()
+        && e.at == request.time
+        && (e.get('f', null) == request.time || e.get('f', null) == old.get('f', null));
+    }
+    function sheetEntryOk(e, old) {
+      return entryOk(e, old)
+        && e.keys().hasOnly(['s', 'st', 'v', 'by', 'at', 'f'])
+        && e.get('st', 'run') in ['run', 'SB', 'AM', 'NA']
+        && sheetNums(e.v);
+    }
+    function slotOk(a, b, k) {
+      return a.get(k, null) == b.get(k, null) || a.get(k, null) == null || sheetEntryOk(a[k], b.get(k, {}));
+    }
+    function unitOk(after, before, u) {
+      let a = after.get(u, {});
+      let b = before.get(u, {});
+      return a == b
+        || (a is map
+          && a.keys().hasOnly(['0800', '1200', '1600', '2000', '0100', '0500'])
+          && slotOk(a, b, '0800') && slotOk(a, b, '1200') && slotOk(a, b, '1600')
+          && slotOk(a, b, '2000') && slotOk(a, b, '0100') && slotOk(a, b, '0500'));
+    }
+    function sheetEntriesOk(after, before, g) {
+      let units = unitsOf(g);
+      return unitOk(after, before, units[0]) && unitOk(after, before, units[1])
+        && unitOk(after, before, units[2]) && unitOk(after, before, units[3]);
+    }
+    function nightUnitOk(a, b, u) {
+      return a.get(u, null) == b.get(u, null)
+        || a.get(u, null) == null
+        || (entryOk(a[u], b.get(u, {}))
+          && a[u].keys().hasOnly(['s', 'v', 'by', 'at', 'f'])
+          && nightNums(a[u].v));
+    }
+    function nightEntriesOk(a, b, n) {
+      let u = dcrUnits(n);
+      return nightUnitOk(a, b, u[0]) && nightUnitOk(a, b, u[1]) && nightUnitOk(a, b, u[2]) && nightUnitOk(a, b, u[3])
+        && nightUnitOk(a, b, u[4]) && nightUnitOk(a, b, u[5]) && nightUnitOk(a, b, u[6]) && nightUnitOk(a, b, u[7]);
+    }
+
     // ورقة القراءات: مستند لكل تاريخ ولكل ورقة (4 مقطرات)، اسمه مثل 2026-11-11_1
     // التاريخ مثل 2026-11-11، والشهر أول 7 حروف منه
     function dateOk(d) {
@@ -99,7 +168,7 @@ service cloud.firestore {
         && d.month is string
         && d.month == d.date[0:7];
     }
-    function sheetValid(id) {
+    function sheetValid(id, before) {
       let d = request.resource.data;
       return d.keys().hasOnly(['date', 'month', 'g', 'u', 'swt'])
         && d.g is int
@@ -110,13 +179,22 @@ service cloud.firestore {
         && d.get('u', {}) is map
         && d.get('u', {}).keys().hasOnly(unitsOf(d.g))
         && (d.get('swt', null) == null || d.get('swt', null) is number)
-        && id == d.date + '_' + string(d.g);
+        && id == d.date + '_' + string(d.g)
+        && sheetEntriesOk(d.get('u', {}), before, d.g);
+    }
+    // كل حساب شفت يقرا ورقتين قسمه بس (DCR 1: _0 و _1، DCR 2: _2 و _3)، بالاسم مستند مستند.
+    // المشرف يقرا الكل ويبحث (list).
+    function sheetRead(id) {
+      return isAdmin()
+        || (isDcr1() && id.matches('^[0-9-]{10}_[01]$'))
+        || (isDcr2() && id.matches('^[0-9-]{10}_[23]$'));
     }
     match /sheets/{id} {
-      allow read: if known();
-      allow create: if sheetValid(id)
+      allow get: if sheetRead(id);
+      allow list: if isAdmin();
+      allow create: if sheetValid(id, {})
         && (isAdmin() || sheetOk(nowMin(), {}) || sheetOk(nowMin() - 10, {}));
-      allow update: if sheetValid(id)
+      allow update: if sheetValid(id, resource.data.get('u', {}))
         && (isAdmin() || sheetOk(nowMin(), resource.data.get('u', {})) || sheetOk(nowMin() - 10, resource.data.get('u', {})));
       allow delete: if isAdmin();
     }
@@ -165,7 +243,7 @@ service cloud.firestore {
         && d.date.matches(dayRe(m))
         && d.get('u', {}).diff(before).affectedKeys().hasOnly(dcrUnits(d.dcr));
     }
-    function nightValid(id) {
+    function nightValid(id, before) {
       let d = request.resource.data;
       return d.keys().hasOnly(['date', 'month', 'dcr', 'u', 'swi'])
         && d.dcr in [1, 2]
@@ -174,13 +252,20 @@ service cloud.firestore {
         && d.get('u', {}).keys().hasOnly(dcrUnits(d.dcr))
         && (d.get('swi', null) == null || d.get('swi', null) is number)
         && id == d.date + '_' + string(d.dcr)
-        && (isAdmin() || (isDcr1() && d.dcr == 1) || (isDcr2() && d.dcr == 2));
+        && (isAdmin() || (isDcr1() && d.dcr == 1) || (isDcr2() && d.dcr == 2))
+        && nightEntriesOk(d.get('u', {}), before, d.dcr);
     }
+    // كل حساب شفت يقرا Night Reading حق قسمه بس: بالاسم (2026-11-22_1)، أو بحث فيه dcr == قسمه
     match /night/{id} {
-      allow read: if known();
-      allow create: if nightValid(id)
+      allow get: if isAdmin()
+        || (isDcr1() && id.matches('^[0-9-]{10}_1$'))
+        || (isDcr2() && id.matches('^[0-9-]{10}_2$'));
+      allow list: if isAdmin()
+        || (isDcr1() && resource.data.dcr == 1)
+        || (isDcr2() && resource.data.dcr == 2);
+      allow create: if nightValid(id, {})
         && (isAdmin() || nightOk(nowMin(), {}) || nightOk(nowMin() - 10, {}));
-      allow update: if nightValid(id)
+      allow update: if nightValid(id, resource.data.get('u', {}))
         && (isAdmin() || nightOk(nowMin(), resource.data.get('u', {})) || nightOk(nowMin() - 10, resource.data.get('u', {})));
       allow delete: if isAdmin();
     }
@@ -249,7 +334,7 @@ service cloud.firestore {
     // ---------- مين داخل الحين: شخصين لكل قسم، و5 للمشرف ----------
     // live/d1_1 و d1_2 (DCR 1)، d2_1 و d2_2 (DCR 2)، ad_1 إلى ad_5 (المشرف) = {a: الحساب, sid: الجهاز, t: وقت السيرفر}
     // الجهاز الداخل يحجز مقعد ويجدده كل دقيقة ونص. المقعد اللي ما تجدد 4 دقايق يصير فاضي.
-    // صفحة الدخول تقرا العدد بس (ما فيه قراءات ولا أسماء).
+    // live فيها اسم الحساب: كل حساب يقرا مقاعد قسمه بس. صفحة الدخول تقرا liveN (العدد بس، بدون أسماء).
     function acct() {
       return request.auth.token.email.split('@')[0];
     }
@@ -266,7 +351,7 @@ service cloud.firestore {
         || resource.data.get('t', request.time) < request.time - duration.value(4, 'm');
     }
     match /live/{id} {
-      allow read: if true;
+      allow read: if known() && id in seats();
       allow create, update: if known()
         && id in seats()
         && request.resource.data.keys().hasOnly(['a', 'sid', 't'])
@@ -277,6 +362,30 @@ service cloud.firestore {
         && (isAdmin() || onDuty(nowMin()) || onDuty(nowMin() - 10))
         && seatFree();
       allow delete: if known() && id in seats() && resource.data.get('a', '') == acct();
+    }
+
+    // liveN/<مقعد الشفت> = {t: وقت السيرفر, p: رقم فترة الدوام}: نسخة عامة من مقاعد الشفتات بدون اسم الحساب،
+    // عشان صفحة الدخول تعد الداخلين. يكتبها بس الحساب اللي ماسك المقعد بـlive، و p فترة دوامه.
+    function periodNo(m) {
+      return int(math.floor(m / 480));
+    }
+    function liveP(p) {
+      return p is int
+        && ((onDuty(nowMin()) && p == periodNo(nowMin())) || (onDuty(nowMin() - 10) && p == periodNo(nowMin() - 10)));
+    }
+    match /liveN/{id} {
+      allow read: if true;
+      allow create, update: if (isDcr1() || isDcr2())
+        && id in seats()
+        && request.resource.data.keys().hasOnly(['t', 'p'])
+        && request.resource.data.t == request.time
+        && liveP(request.resource.data.get('p', null))
+        && exists(/databases/$(database)/documents/live/$(id))
+        && get(/databases/$(database)/documents/live/$(id)).data.get('a', '') == acct();
+      allow delete: if (isDcr1() || isDcr2())
+        && id in seats()
+        && (!exists(/databases/$(database)/documents/live/$(id))
+          || get(/databases/$(database)/documents/live/$(id)).data.get('a', '') == acct());
     }
 
     // أي شي ثاني ممنوع

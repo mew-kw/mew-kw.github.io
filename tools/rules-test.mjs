@@ -1,0 +1,176 @@
+// Tests firestore.rules on a copy of the real data in the Firestore emulator (nothing is written to the real database).
+// Cloud Shell, in the repository folder:
+//   npm i --no-save @firebase/rules-unit-testing firebase
+//   firebase emulators:exec --only firestore --project dcr-log "node tools/rules-test.mjs"
+import {execSync} from "node:child_process";
+import fs from "node:fs";
+import {initializeTestEnvironment, assertSucceeds, assertFails} from "@firebase/rules-unit-testing";
+import {doc, getDoc, setDoc, getDocs, deleteDoc, collection, query, where, serverTimestamp, Timestamp, deleteField} from "firebase/firestore";
+
+const P = "dcr-log", DOM = "@dcr-log.example";
+const rules = fs.readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
+
+/* ---------- real data (read only) ---------- */
+const tok = execSync("gcloud auth print-access-token").toString().trim();
+const BASE = `https://firestore.googleapis.com/v1/projects/${P}/databases/(default)/documents/`;
+function val(v){
+  if ("nullValue" in v) return null;
+  if ("booleanValue" in v) return v.booleanValue;
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return v.doubleValue;
+  if ("stringValue" in v) return v.stringValue;
+  if ("timestampValue" in v) return Timestamp.fromDate(new Date(v.timestampValue));
+  if ("mapValue" in v) return fields(v.mapValue.fields || {});
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(val);
+  return null;
+}
+const fields = f => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, val(v)]));
+async function readAll(col){
+  const out = {}; let page = "";
+  do {
+    const r = await fetch(BASE + col + "?pageSize=300" + (page ? "&pageToken=" + page : ""), {headers: {Authorization: "Bearer " + tok, "x-goog-user-project": P}});
+    if (!r.ok) throw new Error(col + ": " + r.status + " " + await r.text());
+    const j = await r.json();
+    for (const d of j.documents || []) out[d.name.split("/").pop()] = fields(d.fields || {});
+    page = j.nextPageToken || "";
+  } while (page);
+  return out;
+}
+
+/* ---------- the schedule, as in firestore.rules ---------- */
+const ROT = ["d","a","c","b","f","f","d","a","c","b","b","f","d","a","c"];
+const shiftMin = ms => Math.floor((ms + 10800000) / 60000) - 420;
+const periodAt = m => Math.floor((m % 1440) / 480);
+const dutyAt = m => ROT[periodAt(m) * 5 + ((Math.floor(m / 1440) - 20468 + 5000) % 5)];
+const dayOf = m => new Date(Math.floor(m / 1440) * 86400000 + 32400000).toISOString().slice(0, 10);
+function slotsAt(m){
+  const s = ["0800","1200","1600","2000","0100","0500"], open = [30, 270, 510, 750, 1050, 1290], p = periodAt(m), o = m % 1440;
+  return o >= open[p * 2 + 1] ? [s[p * 2], s[p * 2 + 1]] : (o >= open[p * 2] ? [s[p * 2]] : []);
+}
+
+const m = shiftMin(Date.now()), D = dutyAt(m), X = ["a","b","c","d","f"].find(x => x !== D && x !== dutyAt(m - 10));
+const date = dayOf(m), month = date.slice(0, 7), slots = slotsAt(m), pn = Math.floor(m / 480);
+console.log(`now: duty ${D.toUpperCase()}, sheet ${date}, open times [${slots}], period no ${pn}`);
+
+const env = await initializeTestEnvironment({projectId: "demo-" + P, firestore: {rules}});
+let real = {sheets: {}, night: {}, config: {}};
+for (const c of Object.keys(real)) real[c] = await readAll(c);
+await env.withSecurityRulesDisabled(async ctx => {
+  const db = ctx.firestore();
+  for (const c of Object.keys(real)) for (const id in real[c]) await setDoc(doc(db, c, id), real[c][id]);
+});
+console.log(`copied ${Object.keys(real.sheets).length} sheets, ${Object.keys(real.night).length} night, ${Object.keys(real.config).length} config`);
+
+const as = a => env.authenticatedContext("u-" + a, {email: a + DOM}).firestore();
+const anon = env.unauthenticatedContext().firestore();
+const s1 = as("1" + D), s2 = as("2" + D), off = as("1" + X), adm = as("admin");
+const ST = serverTimestamp;
+let pass = 0, fail = 0;
+async function t(name, ok, fn){
+  try { await (ok ? assertSucceeds(fn()) : assertFails(fn())); pass++; console.log("  ok   " + name); }
+  catch (e) { fail++; console.log("  FAIL " + name + " — " + (e && e.message || e).split("\n")[0]); }
+}
+const mset = (db, c, id, data) => setDoc(doc(db, c, id), data, {merge: true});
+const e1 = (o = {}) => Object.assign({s: D.toUpperCase(), st: "run", v: {"1": 10.5, "2": null}, by: "1" + D, at: ST(), f: ST()}, o);
+const sh = (u, slot, e, g = 0) => ({date, month, g, u: {[u]: {[slot]: e}}});
+
+/* ---------- 1) the reading's own fields ---------- */
+console.log("1) sheets: shift " + "1" + D);
+if (slots.length) {
+  const sl = slots[slots.length - 1], id = date + "_0";
+  await t("valid new reading", true, () => mset(s1, "sheets", id, sh("D1A", sl, e1())));
+  await t("change one number (f stays)", true, () => mset(s1, "sheets", id, sh("D1A", sl, {s: D.toUpperCase(), st: "run", v: {"1": 11}, by: "1" + D, at: ST()})));
+  await t("s = another shift's letter", false, () => mset(s1, "sheets", id, sh("D1A", sl, e1({s: X.toUpperCase()}))));
+  await t("by = admin", false, () => mset(s1, "sheets", id, sh("D1B", sl, e1({by: "admin"}))));
+  await t("by = 2" + D, false, () => mset(s1, "sheets", id, sh("D1B", sl, e1({by: "2" + D}))));
+  await t("at = device time", false, () => mset(s1, "sheets", id, sh("D1B", sl, e1({at: Timestamp.now()}))));
+  await t("f = an old time", false, () => mset(s1, "sheets", id, sh("D1B", sl, e1({f: Timestamp.fromMillis(0)}))));
+  await t("number as text", false, () => mset(s1, "sheets", id, sh("D1B", sl, e1({v: {"3": "12"}}))));
+  await t("number as true/false", false, () => mset(s1, "sheets", id, sh("D1B", sl, e1({v: {"4": true}}))));
+  await t("unknown item 99", false, () => mset(s1, "sheets", id, sh("D1B", sl, e1({v: {"99": 1}}))));
+  await t("extra field in the reading", false, () => mset(s1, "sheets", id, sh("D1B", sl, e1({x: 1}))));
+  await t("off-duty account", false, () => mset(off, "sheets", id, sh("D1B", sl, e1({s: X.toUpperCase(), by: "1" + X}))));
+  await t("DCR 2 account on DCR 1 sheet", false, () => mset(s2, "sheets", id, sh("D1B", sl, e1({by: "2" + D}))));
+  await t("delete own reading", true, () => mset(s1, "sheets", id, sh("D1A", sl, deleteField())));
+} else console.log("  (no reading time open now: shift sheet writes skipped)");
+console.log("1) sheets: admin");
+const aid = date + "_2", ae = (o = {}) => Object.assign({s: "B", st: "run", v: {"1": 5}, by: "admin", at: ST(), f: ST()}, o);
+await t("valid, any shift letter", true, () => mset(adm, "sheets", aid, sh("D5A", "0800", ae(), 2)));
+await t("4 readings in one write", true, () => mset(adm, "sheets", aid, {date, month, g: 2, u: {D5B: {"0800": ae(), "1200": ae({s: "C"})}, D6A: {"1600": ae()}, D6B: {"0500": ae({s: "F"})}}}));
+await t("s = Z", false, () => mset(adm, "sheets", aid, sh("D5A", "1200", ae({s: "Z"}), 2)));
+await t("by = 1a", false, () => mset(adm, "sheets", aid, sh("D5A", "1200", ae({by: "1a"}), 2)));
+await t("number as text", false, () => mset(adm, "sheets", aid, sh("D5A", "1200", ae({v: {"1": "x"}}), 2)));
+await t("at = device time", false, () => mset(adm, "sheets", aid, sh("D5A", "1200", ae({at: Timestamp.now()}), 2)));
+await t("sea water temp only", true, () => mset(adm, "sheets", aid, {date, month, g: 2, swt: 30.5}));
+// every real reading: the admin changes its first number (f kept)
+let realN = 0, realBad = [];
+for (const id in real.sheets) {
+  const d = real.sheets[id], u = d.u || {};
+  for (const unit in u) for (const sl in u[unit]) {
+    const e = u[unit][sl]; if (!e || !e.v) continue;
+    realN++;
+    try { await assertSucceeds(mset(adm, "sheets", id, {date: d.date, month: d.month, g: d.g, u: {[unit]: {[sl]: {s: e.s || "A", v: {"1": 1.25}, by: "admin", at: ST()}}}})); }
+    catch (err) { realBad.push(id + " " + unit + " " + sl); }
+  }
+}
+if (realBad.length) { fail++; console.log("  FAIL real readings refused: " + realBad.slice(0, 10).join(", ")); } else { pass++; console.log(`  ok   all ${realN} real readings can still be edited`); }
+
+console.log("1) night");
+const nid = date + "_1", ne = (o = {}) => Object.assign({v: {h: 24, dp: 100}, s: D.toUpperCase(), by: "1" + D, at: ST(), f: ST()}, o);
+const nd = (u, e) => ({date, month, dcr: 1, u: {[u]: e}});
+const c = real.config.main || {}, f0 = c.nightFrom ?? 1380, t0 = c.nightTo ?? 420;
+const off7 = x => (x - 420 + 1440) % 1440, o = m % 1440, nOpen = o >= off7(f0) && o < (off7(t0) === 0 ? 1440 : off7(t0));
+if (nOpen) {
+  await t("shift: valid", true, () => mset(s1, "night", nid, nd("D2A", ne())));
+  await t("shift: number as text", false, () => mset(s1, "night", nid, nd("D2B", ne({v: {dp: "x"}}))));
+  await t("shift: s wrong", false, () => mset(s1, "night", nid, nd("D2B", ne({s: X.toUpperCase()}))));
+  await t("shift: by wrong", false, () => mset(s1, "night", nid, nd("D2B", ne({by: "1" + X}))));
+  await t("shift: at wrong", false, () => mset(s1, "night", nid, nd("D2B", ne({at: Timestamp.now()}))));
+  await t("shift: f wrong", false, () => mset(s1, "night", nid, nd("D2B", ne({f: Timestamp.fromMillis(5)}))));
+  await t("shift: S.W inlet temp", true, () => mset(s1, "night", nid, {date, month, dcr: 1, swi: 31}));
+} else console.log("  (Night Reading closed now: shift night writes skipped)");
+await t("admin: valid", true, () => mset(adm, "night", date + "_2", {date, month, dcr: 2, u: {D5A: ne({s: "C", by: "admin"})}}));
+await t("admin: unknown key in v", false, () => mset(adm, "night", date + "_2", {date, month, dcr: 2, u: {D5B: ne({s: "C", by: "admin", v: {zz: 1}})}}));
+
+/* ---------- 3) reading other DCR ---------- */
+console.log("3) reads");
+await t("1x get own sheet _0", true, () => getDoc(doc(s1, "sheets", date + "_0")));
+await t("1x get own sheet _1", true, () => getDoc(doc(s1, "sheets", date + "_1")));
+await t("1x get DCR 2 sheet _2", false, () => getDoc(doc(s1, "sheets", date + "_2")));
+await t("1x get missing own sheet", true, () => getDoc(doc(s1, "sheets", "2020-01-01_0")));
+await t("2x get own sheet _3", true, () => getDoc(doc(s2, "sheets", date + "_3")));
+await t("2x get DCR 1 sheet _0", false, () => getDoc(doc(s2, "sheets", date + "_0")));
+await t("1x query sheets by date", false, () => getDocs(query(collection(s1, "sheets"), where("date", "==", date))));
+await t("admin query sheets by date", true, () => getDocs(query(collection(adm, "sheets"), where("date", "==", date))));
+await t("1x get own night _1", true, () => getDoc(doc(s1, "night", date + "_1")));
+await t("1x get DCR 2 night _2", false, () => getDoc(doc(s1, "night", date + "_2")));
+await t("1x query night month + dcr 1", true, () => getDocs(query(collection(s1, "night"), where("month", "==", month), where("dcr", "==", 1))));
+await t("1x query night month only", false, () => getDocs(query(collection(s1, "night"), where("month", "==", month))));
+await t("1x query night dcr 2", false, () => getDocs(query(collection(s1, "night"), where("month", "==", month), where("dcr", "==", 2))));
+await t("2x query night month + dcr 2", true, () => getDocs(query(collection(s2, "night"), where("month", "==", month), where("dcr", "==", 2))));
+await t("signed out: get sheet", false, () => getDoc(doc(anon, "sheets", date + "_0")));
+
+/* ---------- 2) who is in ---------- */
+console.log("2) live / liveN");
+const sid = "abcdefghijkl1234";
+await t("signed out: read live", false, () => getDocs(collection(anon, "live")));
+await t("signed out: read liveN", true, () => getDocs(collection(anon, "liveN")));
+await t("1x take seat d1_1", true, () => setDoc(doc(s1, "live", "d1_1"), {a: "1" + D, sid, t: ST()}));
+await t("1x liveN d1_1", true, () => setDoc(doc(s1, "liveN", "d1_1"), {t: ST(), p: pn}));
+await t("liveN with a name", false, () => setDoc(doc(s1, "liveN", "d1_1"), {t: ST(), p: pn, a: "1" + D}));
+await t("liveN wrong period", false, () => setDoc(doc(s1, "liveN", "d1_1"), {t: ST(), p: pn - 1}));
+await t("liveN device time", false, () => setDoc(doc(s1, "liveN", "d1_1"), {t: Timestamp.now(), p: pn}));
+await t("liveN without holding the seat", false, () => setDoc(doc(s1, "liveN", "d1_2"), {t: ST(), p: pn}));
+await t("2x liveN on DCR 1 seat", false, () => setDoc(doc(s2, "liveN", "d1_1"), {t: ST(), p: pn}));
+await t("off-duty liveN", false, () => setDoc(doc(off, "liveN", "d1_1"), {t: ST(), p: pn}));
+await t("1x get own seat", true, () => getDoc(doc(s1, "live", "d1_1")));
+await t("1x get DCR 2 seat", false, () => getDoc(doc(s1, "live", "d2_1")));
+await t("signed out: get seat", false, () => getDoc(doc(anon, "live", "d1_1")));
+await t("1x free seat", true, () => deleteDoc(doc(s1, "live", "d1_1")));
+await t("1x remove liveN", true, () => deleteDoc(doc(s1, "liveN", "d1_1")));
+await t("admin seat", true, () => setDoc(doc(adm, "live", "ad_1"), {a: "admin", sid, t: ST()}));
+await t("admin liveN", false, () => setDoc(doc(adm, "liveN", "ad_1"), {t: ST(), p: pn}));
+
+await env.cleanup();
+console.log(`\n${pass} ok, ${fail} failed`);
+process.exit(fail ? 1 : 0);
