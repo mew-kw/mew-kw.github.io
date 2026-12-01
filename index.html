@@ -2663,8 +2663,8 @@ function renderRota(){
   $("rota").innerHTML = h + `</tbody>`;
 }
 
-/* ---------- idle sign-out (shift accounts only, never the admin) ---------- */
-// A shift device left untouched for half an hour is signed out and has to enter its password again.
+/* ---------- idle sign-out (shift and admin accounts) ---------- */
+// A device left untouched for half an hour is signed out and has to enter its password again (the admin too).
 // The last-activity time is kept on the device, so reopening the page after a long break counts too.
 const IDLE_MS = 30 * 60 * 1000;
 let lastActive = Date.now(), lastStored = 0;
@@ -2673,7 +2673,7 @@ function touch(force){
   if (force || lastActive - lastStored > 10000) { lastStored = lastActive; ls("dcr.active", String(lastActive)); }
 }
 const IDLE_MSG = "طلعناك من الحساب لأن الصفحة بقت نص ساعة بدون استخدام. اكتب كلمة السر وادخل مرة ثانية.";
-const isIdle = () => S.role === "shift" && !!auth && !S.stale && !S.form.saving && Date.now() - lastActive >= IDLE_MS;   // offline: wait, so nothing waiting to upload is lost
+const isIdle = () => (S.role === "shift" || S.role === "admin") && !!auth && !S.stale && !S.form.saving && Date.now() - lastActive >= IDLE_MS;   // offline: wait, so nothing waiting to upload is lost
 function idleOut(){
   if (outP) return true;
   if (!isIdle()) return false;
@@ -2874,7 +2874,7 @@ function signOutNow(msg){
       id[0] === "d" ? FB.deleteDoc(FB.doc(db, "liveN", id)).catch(() => {}) : null]), sleep(1500)]);
     if (wasAdmin) await clearDeviceCache();
     await FB.signOut(auth).catch(() => {});
-    if (wasAdmin) { try { sessionStorage.setItem("dcr.cleared", "1"); } catch (e) {} location.reload(); }
+    if (wasAdmin) { try { sessionStorage.setItem("dcr.cleared", msg === IDLE_MSG ? "idle" : "1"); } catch (e) {} location.reload(); }
     return true;
   })().finally(() => { outP = null; });
   return outP;
@@ -3137,7 +3137,7 @@ async function boot(){
   }
   catch (e) { return fatal("بيانات Firebase بملف config.js فيها غلط."); }
   await Promise.race([skewFromHttp(), sleep(2500)]);         // the server's time before any duty check
-  try { if (sessionStorage.getItem("dcr.cleared")) { sessionStorage.removeItem("dcr.cleared"); S.loginMsg = "طلعت من حساب المشرف، وانمسحت بيانات البرنامج المحفوظة على هالجهاز."; } } catch (e) {}
+  try { const c = sessionStorage.getItem("dcr.cleared"); if (c) { sessionStorage.removeItem("dcr.cleared"); S.loginMsg = c === "idle" ? IDLE_MSG + " وانمسحت بيانات البرنامج المحفوظة على هالجهاز." : "طلعت من حساب المشرف، وانمسحت بيانات البرنامج المحفوظة على هالجهاز."; } } catch (e) {}
   FB.onAuthStateChanged(auth, onAuth);
   setInterval(() => {
     skewFromHttp();
