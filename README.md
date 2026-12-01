@@ -6,6 +6,8 @@
 
 المستودع: https://github.com/mew-kw/mew-kw.github.io (منظمة GitHub باسم mew-kw، مالكها mesh3998). الرابط القديم mesh3998.github.io/dcr-log ما عاد يشتغل.
 
+الملاك: حسابين على Firebase (مشروع dcr-log) وعلى منظمة mew-kw بـGitHub: mesh3998@gmail.com و meww.kww@gmail.com (حساب GitHub: mewwkww-max).
+
 ## الملفات
 
 | الملف | شنو فيه |
