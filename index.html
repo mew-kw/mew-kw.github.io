@@ -251,13 +251,9 @@ form.ro .num-in{background:transparent;border-style:dashed}
 .supgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .supc{border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:4px;background:var(--paper);min-width:0}
 .supc h3{margin:0 0 4px;font-family:var(--font-num);font-size:1rem}
-.srow{display:grid;grid-template-columns:minmax(0,1fr) 84px 36px;align-items:center;gap:6px}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) 96px;align-items:center;gap:6px}
 .srow label{font-family:var(--font-num);font-size:.875rem}
-.srow .num-in{width:84px;height:38px;background:var(--surface)}
-.flag{width:36px;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--surface);display:inline-grid;place-items:center;padding:0}
-.flag i{width:12px;height:12px;border-radius:50%;border:2px solid var(--line)}
-.flag[aria-pressed="true"]{border-color:var(--bad);background:var(--bad-soft)} .flag[aria-pressed="true"] i{background:#E0322B;border-color:#E0322B}
-.srow.red .num-in{border-color:var(--bad);color:var(--bad);font-weight:600}
+.srow .num-in{width:96px;height:38px;background:var(--surface)}
 @media (max-width:980px){ .supgrid{grid-template-columns:1fr 1fr} .calc{grid-template-columns:repeat(3,minmax(0,1fr))} }
 @media (min-width:980px){ .nrows{grid-template-columns:1fr 1fr} }
 @media (max-width:760px){ .tabs button{min-width:0;padding:0 6px;font-size:.875rem} .calc{grid-template-columns:1fr 1fr} }
@@ -412,7 +408,7 @@ form.ro .num-in{background:transparent;border-style:dashed}
     <section class="view" id="view-sup" role="tabpanel" aria-labelledby="tab-sup" hidden>
       <div class="card">
         <div class="cardhead"><h2>قراءات المشرف <span dir="ltr" id="sup-name">DCR 1</span></h2><div class="seg sm num" id="seg-supdcr" dir="ltr" role="group" aria-label="القسم"></div></div>
-        <p class="hint">للمشرف بس، ما تبين للشفتات. اضغط الدائرة جنب الرقم تحطه أحمر 🔴.</p>
+        <p class="hint">للمشرف بس، ما تبين للشفتات. الحفظ تلقائي.</p>
         <div class="supgrid" id="sup-grid" dir="ltr"></div>
         <div class="exports">
           <button type="button" class="ghost" id="sup-copy">نسخ كنص</button>
@@ -1014,7 +1010,7 @@ function renderNotice(){
   else if (S.failed === "permission-denied") { t = "قاعدة البيانات رفضت هالحساب. المشرف يتأكد إن قواعد الحماية (Rules) منسوخة من ملف firestore.rules."; kind = "bad"; }
   else if (S.failed) { t = "ما قدرنا نجيب القراءات. حدّث الصفحة وجرّب مرة ثانية."; kind = "bad"; }
   else if (S.ended) t = "خلص وقت دوام شفتك. بنطلعك من الحساب أول ما يرجع النت عشان ترتفع القراءات، فلا تسكر الصفحة.";
-  else if (S.stale) t = "ما في نت الحين. اللي تسجله ينحفظ على الجهاز ويرتفع أول ما يرجع الاتصال، فلا تسكر الصفحة.";
+  else if (S.stale) t = "ما في نت الحين. اللي تسجله ينحفظ على الجهاز ويرتفع أول ما يرجع الاتصال. لو تسكرت، يرتفع أول ما تفتح البرنامج مرة ثانية.";
   el.hidden = !t; el.textContent = t; el.dataset.kind = kind;
 }
 function fatal(t){ S.fatal = t; $("loading").hidden = true; renderNotice(); }
@@ -1092,6 +1088,59 @@ function commit(p){
 }
 function setSaving(on){ S.form.saving = on; renderMeta(); }
 
+/* ---------- safety copy on the device ---------- */
+// Every reading written is also kept on this device (localStorage) until the server confirms it.
+// If the app hangs, the page is closed or the network drops, whatever is still unconfirmed is sent
+// again the next time this account opens the app. Each item is a merge of one distiller's reading,
+// so sending it twice changes nothing. "__ts__" stands for the server's time.
+const TS = "__ts__";
+const SAFE_DAYS = 3;
+const safeKey = () => "dcr.safe." + ((auth && auth.currentUser && auth.currentUser.email) || "x");
+function safeLoad(){ try { const x = JSON.parse(ls(safeKey()) || "{}"); return x && typeof x === "object" ? x : {}; } catch (e) { return {}; } }
+function safeStore(x){
+  const cut = Date.now() - SAFE_DAYS * 864e5;
+  for (const k in x) if (!(x[k] && x[k].t > cut)) delete x[k];
+  ls(safeKey(), JSON.stringify(x));
+}
+function revive(x){
+  if (x === TS) return FB.serverTimestamp();
+  if (x && typeof x === "object" && !Array.isArray(x)) { const o = {}; for (const k in x) o[k] = revive(x[k]); return o; }
+  return x;
+}
+// Writes one merge and keeps a copy until it is confirmed. key: one per distiller and time, so a newer edit replaces an older copy.
+function safeSet(col, id, data, key){
+  const all = safeLoad(), t = Date.now();
+  all[key] = {col, id, data, t};
+  safeStore(all);
+  const p = FB.setDoc(FB.doc(db, col, id), revive(data), {merge:true});
+  p.then(() => { const now = safeLoad(); if (now[key] && now[key].t === t) { delete now[key]; safeStore(now); } }).catch(() => {});
+  return p;
+}
+function safeDrop(key){ const all = safeLoad(); if (all[key]) { delete all[key]; safeStore(all); } }
+// On sign-in: send again what this device kept and the server never confirmed.
+async function safeReplay(){
+  if (!db) return;
+  const all = safeLoad(), keys = Object.keys(all);
+  if (!keys.length) return;
+  let ok = 0, bad = 0;
+  // the first-write time is not sent again: the copy may be hours old
+  const noFirst = x => { if (!x || typeof x !== "object" || Array.isArray(x)) return x; const o = {}; for (const k in x) if (k !== "f") o[k] = noFirst(x[k]); return o; };
+  for (const k of keys) {
+    const it = all[k]; if (!it || !it.col || !it.id || !it.data) { safeDrop(k); continue; }
+    try {
+      const how = await commit(FB.setDoc(FB.doc(db, it.col, it.id), revive(noFirst(it.data)), {merge:true}));
+      if (how === "ok") { ok++; safeDrop(k); }
+    } catch (err) {
+      // refused (its duty time is over): not tried again, but still kept on the device for 30 days
+      bad++; safeDrop(k);
+      try { const kk = "dcr.kept." + safeKey().slice(9), kept = JSON.parse(ls(kk) || "{}"), cut = Date.now() - 30 * 864e5;
+        kept[k + "|" + it.t] = it; for (const x in kept) if (!(kept[x] && kept[x].t > cut)) delete kept[x]; ls(kk, JSON.stringify(kept)); } catch (e) {}
+    }
+  }
+  if (ok) toast("رجعنا رفعنا " + ok + " قراءة كانت محفوظة على الجهاز ✓");
+  if (bad) toast(bad + " قراءة محفوظة على الجهاز ما قبلتها قاعدة البيانات (خلص وقت الدوام). المشرف يقدر يدخلها.");
+}
+
 /* ---------- autosave ---------- */
 // Readings are stored right away: a moment after typing stops, when a box is left, and before moving
 // to another distiller, time or day. The "حفظ" button on the last distiller only records when the shift finished.
@@ -1124,8 +1173,8 @@ async function doSave(){
   const data = {date, month:monthOf(date), g};
   if (S.form.dirty && f.filled) {
     // server time: "at" is the last change, "f" the first time this reading was written (kept by the merge)
-    const e = {s:S.shift, st:"run", v:f.v, by: S.role === "admin" ? "admin" : S.dcr + S.shift.toLowerCase(), at:FB.serverTimestamp()};
-    if (!entryOf(unit, slot)) e.f = FB.serverTimestamp();
+    const e = {s:S.shift, st:"run", v:f.v, by: S.role === "admin" ? "admin" : S.dcr + S.shift.toLowerCase(), at:TS};
+    if (!entryOf(unit, slot)) e.f = TS;
     data.u = {[unit]:{[slot]:e}};
   }
   if (S.form.swtDirty) data.swt = f.sw;
@@ -1133,7 +1182,7 @@ async function doSave(){
   setSaving(true); stat("يحفظ…", "note");
   try {
     // merge: only this distiller and time are written, so two people saving on one sheet never overwrite each other
-    const how = await commit(FB.setDoc(FB.doc(db, "sheets", sheetId(date, g)), data, {merge:true}));
+    const how = await commit(safeSet("sheets", sheetId(date, g), data, "sheets|" + date + "|" + unit + "|" + slot + (data.u ? "" : "|swt")));
     if (S.form.key === key) {
       if (S.form.rev === rev) { S.form.dirty = false; S.form.swtDirty = false; }
       stat(how === "ok" ? "انحفظت " + unit + " الساعة " + SLOT_LABEL[slot] + " ✓" : "انحفظت على الجهاز، وبترتفع أول ما يرجع النت.", "good");
@@ -1192,6 +1241,7 @@ async function onDelete(){
   resetDel();
   const unit = S.unit, slot = S.slot, date = S.date, g = groupOf(unit);
   clearTimeout(saveT); saveT = 0;                        // nothing typed should be stored again after the delete
+  safeDrop("sheets|" + date + "|" + unit + "|" + slot);
   setSaving(true);
   try {
     await commit(FB.setDoc(FB.doc(db, "sheets", sheetId(date, g)), {date, month:monthOf(date), g, u:{[unit]:{[slot]:FB.deleteField()}}}, {merge:true}));
@@ -1440,14 +1490,14 @@ async function nightDoSave(){
   if (N.dirty) {
     const dcr = dcrOf(unit), data = {date, month:monthOf(date), dcr};
     const sh = S.role === "admin" ? rotaShift(date, "n") : S.shift;
-    const e = {v:f.v, s:sh, by: S.role === "admin" ? "admin" : S.dcr + S.shift.toLowerCase(), at:FB.serverTimestamp()};
-    if (!nightFilled(nightEntry(unit))) e.f = FB.serverTimestamp();
+    const e = {v:f.v, s:sh, by: S.role === "admin" ? "admin" : S.dcr + S.shift.toLowerCase(), at:TS};
+    if (!nightFilled(nightEntry(unit))) e.f = TS;
     data.u = {[unit]: e};
     if (N.swiDirty && swiDcr === dcr) { data.swi = f.swi; }
-    jobs.push(FB.setDoc(FB.doc(db, "night", date + "_" + dcr), data, {merge:true}));
+    jobs.push(safeSet("night", date + "_" + dcr, data, "night|" + date + "|" + unit));
   }
   if (N.swiDirty && !(N.dirty && swiDcr === dcrOf(unit)))
-    jobs.push(FB.setDoc(FB.doc(db, "night", date + "_" + swiDcr), {date, month:monthOf(date), dcr:swiDcr, swi:f.swi}, {merge:true}));
+    jobs.push(safeSet("night", date + "_" + swiDcr, {date, month:monthOf(date), dcr:swiDcr, swi:f.swi}, "night|" + date + "|swi" + swiDcr));
   if (!jobs.length) return "empty";
   N.saving = true;
   try {
@@ -1517,7 +1567,7 @@ function wireNight(){
 }
 
 /* ---------- supervisor readings (admin only) ---------- */
-// sup/<date>_<dcr> = {date, month, dcr, u:{D5A:{"Ti-101": 26, …}}, red:{D5A:{"Ti-301": true}}}
+// sup/<date>_<dcr> = {date, month, dcr, u:{D5A:{"Ti-101": 26, …}}}
 const SUP_TAGS = ["Ti-101", "Pi-101", "TR-104", "PI-102", "Ti-301", "FI-611", "FI-612"];
 const supTimers = {};
 function subscribeSup(){
@@ -1532,7 +1582,6 @@ function subscribeSup(){
   }, () => {});
 }
 function supVal(dcr, u, tag){ const d = S.sup.docs[dcr]; const x = d && d.u && d.u[u] ? d.u[u][tag] : null; return isNum(x) ? x : null; }
-function supRed(dcr, u, tag){ const d = S.sup.docs[dcr]; return !!(d && d.red && d.red[u] && d.red[u][tag] === true); }
 function renderSup(force){
   if (S.view !== "sup" || S.role !== "admin") return;
   const dcr = S.sup.dcr;
@@ -1542,18 +1591,15 @@ function renderSup(force){
   if (force || grid.dataset.for !== S.date + "|" + dcr) {
     grid.dataset.for = S.date + "|" + dcr;
     grid.innerHTML = DCR_UNITS[dcr - 1].map(u => `<div class="supc"><h3>${u}</h3>` + SUP_TAGS.map((t, i) =>
-      `<div class="srow" id="sr-${u}-${i}"><label for="sv-${u}-${i}">${t}</label><input class="num-in" id="sv-${u}-${i}" data-u="${u}" data-i="${i}" type="text" inputmode="decimal" autocomplete="off">` +
-      `<button type="button" class="flag" data-u="${u}" data-i="${i}" aria-label="${u} ${t} أحمر" aria-pressed="false"><i></i></button></div>`).join("") + `</div>`).join("");
+      `<div class="srow" id="sr-${u}-${i}"><label for="sv-${u}-${i}">${t}</label><input class="num-in" id="sv-${u}-${i}" data-u="${u}" data-i="${i}" type="text" inputmode="decimal" autocomplete="off"></div>`).join("") + `</div>`).join("");
   }
   for (const u of DCR_UNITS[dcr - 1]) SUP_TAGS.forEach((t, i) => {
-    const el = $("sv-" + u + "-" + i), red = supRed(dcr, u, t);
+    const el = $("sv-" + u + "-" + i);
     if (el !== a && !supTimers[u]) el.value = fmt(supVal(dcr, u, t));
-    grid.querySelector(`button.flag[data-u="${u}"][data-i="${i}"]`).setAttribute("aria-pressed", red);
-    $("sr-" + u + "-" + i).classList.toggle("red", red);
   });
 }
 function supMsg(t, kind){ const el = $("sup-msg"); el.textContent = t; el.classList.toggle("good", kind === "good"); el.classList.toggle("note", kind === "note"); el.classList.toggle("bad", kind === "bad"); }
-async function supSave(u, red){
+async function supSave(u){
   clearTimeout(supTimers[u]); delete supTimers[u];
   if (!db || S.role !== "admin") return;
   const dcr = dcrOf(u), date = S.date, vals = {};
@@ -1563,8 +1609,7 @@ async function supSave(u, red){
     vals[SUP_TAGS[i]] = r.v;
   }
   const data = {date, month:monthOf(date), dcr, u:{[u]:vals}};
-  if (red) data.red = {[u]:red};
-  try { const how = await commit(FB.setDoc(FB.doc(db, "sup", date + "_" + dcr), data, {merge:true})); supMsg(how === "ok" ? "انحفظت " + u + " ✓" : "انحفظت على الجهاز.", "good"); }
+  try { const how = await commit(safeSet("sup", date + "_" + dcr, data, "sup|" + date + "|" + u)); supMsg(how === "ok" ? "انحفظت " + u + " ✓" : "انحفظت على الجهاز.", "good"); }
   catch (e) { supMsg("ما انحفظت " + u + ".", "bad"); }
 }
 function supText(){
@@ -1572,7 +1617,7 @@ function supText(){
   const out = ["قراءات المشرف DCR " + (dcr === 1 ? "1" : "2") + "  " + dmy(S.date), ""];
   DCR_UNITS[dcr - 1].forEach((u, k) => {
     out.push(u + ":");
-    SUP_TAGS.forEach(t => { const v = supVal(dcr, u, t); out.push(t + ": " + (v === null ? "" : fmt(v)) + (supRed(dcr, u, t) ? "🔴" : "")); });
+    SUP_TAGS.forEach(t => { const v = supVal(dcr, u, t); out.push(t + ": " + (v === null ? "" : fmt(v))); });
     if (k < 7) out.push(line);
   });
   return out.join("\n");
@@ -1586,12 +1631,6 @@ function wireSup(){
     clearTimeout(supTimers[u]); supTimers[u] = setTimeout(() => supSave(u), 700); supMsg("يحفظ…", "note");
   });
   on("sup-grid", "change", ev => { const u = ev.target.dataset && ev.target.dataset.u; if (u && supTimers[u]) supSave(u); });
-  on("sup-grid", "click", ev => {
-    const b = ev.target.closest("button.flag"); if (!b) return;
-    const u = b.dataset.u, t = SUP_TAGS[Number(b.dataset.i)], on2 = b.getAttribute("aria-pressed") !== "true";
-    b.setAttribute("aria-pressed", on2); $("sr-" + u + "-" + b.dataset.i).classList.toggle("red", on2);
-    supSave(u, {[t]: on2});
-  });
   on("sup-copy", "click", async () => {
     try { await navigator.clipboard.writeText(supText()); supMsg("انسخت. الصقها بالواتساب.", "good"); }
     catch (e) { supMsg("المتصفح ما سمح بالنسخ.", "bad"); }
@@ -1833,6 +1872,7 @@ function startApp(){
   S.form.dirty = false; S.form.swtDirty = false; S.ended = false; stat(AUTO_NOTE, "note");
   S.ctx = {cur:"", period:"", date:""};
   subscribeCfg();
+  setTimeout(safeReplay, 1500);
   if (admin) {
     const c = clock();
     S.date = sheetDateFor(c.cur, c); S.slot = defaultSlot(c.cur, c); autoShift();
@@ -1939,7 +1979,12 @@ async function boot(){
     const m = await Promise.all([import(SDK + "firebase-app.js"), import(SDK + "firebase-auth.js"), import(SDK + "firebase-firestore.js")]);
     FB = Object.assign({}, m[0], m[1], m[2]);
   } catch (e) { return fatal("ما قدرنا نحمّل البرنامج. تأكد من النت وحدّث الصفحة."); }
-  try { const app = FB.initializeApp(fc); auth = FB.getAuth(app); db = FB.getFirestore(app); }
+  try {
+    const app = FB.initializeApp(fc); auth = FB.getAuth(app);
+    // keep data and unsent writes in the browser's storage, so a closed or stuck page loses nothing
+    try { db = FB.initializeFirestore(app, {localCache: FB.persistentLocalCache({tabManager: FB.persistentMultipleTabManager()})}); }
+    catch (e) { db = FB.getFirestore(app); }
+  }
   catch (e) { return fatal("بيانات Firebase بملف config.js فيها غلط."); }
   FB.onAuthStateChanged(auth, onAuth);
   setInterval(() => {
