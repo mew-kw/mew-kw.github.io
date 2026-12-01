@@ -64,6 +64,8 @@ if (process.env.PROBE) {
   const variants = {
     current: rules,
     noNums: cut(rules, "sheetNums", "v is map"),
+    keysOnly: cut(rules, "sheetNums", "v is map && v.keys().hasOnly(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25'])"),
+    valuesList: cut(rules, "sheetNums", "v is map && v.keys().hasOnly(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25']) && sheetVals(v.values())").replace("    function sheetNums(v) {", "    function sheetVals(x) {\n      return (x.size() < 1 || x[0] is number || x[0] == null) && (x.size() < 2 || x[1] is number || x[1] == null) && (x.size() < 3 || x[2] is number || x[2] == null) && (x.size() < 4 || x[3] is number || x[3] == null) && (x.size() < 5 || x[4] is number || x[4] == null) && (x.size() < 6 || x[5] is number || x[5] == null) && (x.size() < 7 || x[6] is number || x[6] == null) && (x.size() < 8 || x[7] is number || x[7] == null) && (x.size() < 9 || x[8] is number || x[8] == null) && (x.size() < 10 || x[9] is number || x[9] == null) && (x.size() < 11 || x[10] is number || x[10] == null) && (x.size() < 12 || x[11] is number || x[11] == null) && (x.size() < 13 || x[12] is number || x[12] == null) && (x.size() < 14 || x[13] is number || x[13] == null) && (x.size() < 15 || x[14] is number || x[14] == null) && (x.size() < 16 || x[15] is number || x[15] == null) && (x.size() < 17 || x[16] is number || x[16] == null) && (x.size() < 18 || x[17] is number || x[17] == null) && (x.size() < 19 || x[18] is number || x[18] == null) && (x.size() < 20 || x[19] is number || x[19] == null) && (x.size() < 21 || x[20] is number || x[20] == null) && (x.size() < 22 || x[21] is number || x[21] == null) && (x.size() < 23 || x[22] is number || x[22] == null) && (x.size() < 24 || x[23] is number || x[23] == null) && (x.size() < 25 || x[24] is number || x[24] == null);\n    }\n    function sheetNums(v) {"),
     noEntries: cut(rules, "sheetEntriesOk", "true"),
   };
   const ADM = ["0800", "1200", "1600", "2000", "0100", "0500"];
@@ -75,7 +77,8 @@ if (process.env.PROBE) {
     for (const k of [1, 2, 3, 6]) {
       const db = env.authenticatedContext("u-admin", {email: "admin" + DOM}).firestore();
       const u = {D5A: Object.fromEntries(ADM.slice(0, k).map(x => [x, pe("admin", "B")]))};
-      try { await setDoc(doc(db, "sheets", "2030-01-0" + (++n % 9 + 1) + "_2"), {date: "2030-01-01", month: "2030-01", g: 2, u}); res.push("admin" + k + ":ok"); } catch (e) { res.push("admin" + k + ":NO"); }
+      const dd = "2030-01-" + String(++n).padStart(2, "0");
+      try { await setDoc(doc(db, "sheets", dd + "_2"), {date: dd, month: "2030-01", g: 2, u}); res.push("admin" + k + ":ok"); } catch (e) { res.push("admin" + k + ":NO"); }
     }
     for (const k of [1, 2, 4]) {
       const db = env.authenticatedContext("u-s", {email: "1" + D + DOM}).firestore();
