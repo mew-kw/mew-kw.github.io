@@ -165,7 +165,11 @@ if (slots.length) {
   const sl = slots[slots.length - 1], id = date + "_0";
   await t("valid new reading", true, () => mset(s1, "sheets", id, sh("D1A", sl, e1())));
   const v25 = Object.fromEntries(Array.from({length: 25}, (_, i) => [String(i + 1), i % 4 ? i * 1.5 : null]));
-  await t("full reading, 25 boxes", true, () => mset(s1, "sheets", id, sh("D2A", sl, e1({v: v25}))));
+  // the app sends a reading with many boxes 8 at a time (splitV in index.html)
+  const part = (a, b) => Object.fromEntries(Object.entries(v25).slice(a, b));
+  await t("full reading, boxes 1-8", true, () => mset(s1, "sheets", id, sh("D2A", sl, e1({v: part(0, 8)}))));
+  await t("full reading, boxes 9-16", true, () => mset(s1, "sheets", id, sh("D2A", sl, {s: D.toUpperCase(), st: "run", v: part(8, 16), by: "1" + D, at: ST()})));
+  await t("full reading, boxes 17-25", true, () => mset(s1, "sheets", id, sh("D2A", sl, {s: D.toUpperCase(), st: "run", v: part(16, 25), by: "1" + D, at: ST()})));
   await t("two readings in one write (app never does)", false, () => mset(s1, "sheets", id, {date, month, g: 0, u: Object.fromEntries(["D2B", "D1B"].map(u => [u, Object.fromEntries(slots.map(x => [x, e1({v: v25})]))]))}));
   await t("change one number (f stays)", true, () => mset(s1, "sheets", id, sh("D1A", sl, {s: D.toUpperCase(), st: "run", v: {"1": 11}, by: "1" + D, at: ST()})));
   await t("s = another shift's letter", false, () => mset(s1, "sheets", id, sh("D1A", sl, e1({s: X.toUpperCase()}))));
@@ -215,6 +219,13 @@ const c = real.config.main || {}, f0 = c.nightFrom ?? 1380, t0 = c.nightTo ?? 42
 const off7 = x => (x - 420 + 1440) % 1440, o = m % 1440, nOpen = o >= off7(f0) && o < (off7(t0) === 0 ? 1440 : off7(t0));
 if (nOpen) {
   await t("shift: valid", true, () => mset(s1, "night", nid, nd("D2A", ne())));
+  await t("night full reading 8 + 8 + 3", true, async () => {
+    const nv = {h: 24, dp: 1.5, dc: 2, cr: 3, sp: 4, cc: 5, bp: 6, bi: 7, bo: 8, br: 9, mk: 10, sw: 11, st: 12, it: 13, ch: null, ss: 14, lb: 15, bc: 16, lp: 17};
+    const ks = Object.keys(nv), pv = (a, b) => Object.fromEntries(ks.slice(a, b).map(k => [k, nv[k]]));
+    await mset(s1, "night", date + "_1", nd("D4A", ne({v: pv(0, 8)})));
+    await mset(s1, "night", date + "_1", nd("D4A", {v: pv(8, 16), s: D.toUpperCase(), by: "1" + D, at: ST()}));
+    await mset(s1, "night", date + "_1", nd("D4A", {v: pv(16, 19), s: D.toUpperCase(), by: "1" + D, at: ST()}));
+  });
   await t("shift: number as text", false, () => mset(s1, "night", nid, nd("D2B", ne({v: {dp: "x"}}))));
   await t("shift: s wrong", false, () => mset(s1, "night", nid, nd("D2B", ne({s: X.toUpperCase()}))));
   await t("shift: by wrong", false, () => mset(s1, "night", nid, nd("D2B", ne({by: "1" + X}))));

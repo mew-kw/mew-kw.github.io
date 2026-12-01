@@ -1583,13 +1583,32 @@ function revive(x){
   if (x && typeof x === "object" && !Array.isArray(x)) { const o = {}; for (const k in x) o[k] = revive(x[k]); return o; }
   return x;
 }
+// Firestore's rules may evaluate at most 1000 steps per write, so a reading with many changed boxes goes up in
+// writes of at most 8 boxes (same reading, in order; the first one carries "f"). Each names the reading (w).
+const CHUNK = 8;
+function splitV(col, data){
+  if (!isObj(data) || !isObj(data.u) || !data.w) return [data];
+  const sheet = col === "sheets", e = sheet ? (isObj(data.u[data.w.u]) ? data.u[data.w.u][data.w.s] : null) : data.u[data.w];
+  if (!isObj(e) || !isObj(e.v)) return [data];
+  const keys = Object.keys(e.v); if (keys.length <= CHUNK) return [data];
+  const out = [];
+  for (let i = 0; i < keys.length; i += CHUNK) {
+    const v = {}; for (const k of keys.slice(i, i + CHUNK)) v[k] = e.v[k];
+    const e2 = Object.assign({}, e, {v}); if (i) delete e2.f;
+    const d2 = Object.assign({}, data, {u: sheet ? {[data.w.u]: {[data.w.s]: e2}} : {[data.w]: e2}});
+    if (i) { delete d2.swt; delete d2.swi; }
+    out.push(d2);
+  }
+  return out;
+}
+const sendSplit = (col, id, data) => Promise.all(splitV(col, data).map(d => FB.setDoc(FB.doc(db, col, id), revive(d), {merge:true})));
 // Writes one merge and keeps a copy until it is confirmed. key: one per distiller and time; a newer edit of
 // other boxes is merged into the copy that is still waiting, so nothing typed earlier is dropped.
 function safeSet(col, id, data, key){
   const sk = safeKey(), all = safeLoad(sk), t = nowMs(), prev = all[key];   // server time, compared with the server's "at"
   all[key] = {col, id, data: prev && prev.p && prev.col === col && prev.id === id ? deepMerge(prev.data, data) : data, t, p:1};
   safeStore(all, sk);
-  const p = FB.setDoc(FB.doc(db, col, id), revive(data), {merge:true});
+  const p = sendSplit(col, id, data);
   p.then(() => { const now = safeLoad(sk); if (now[key] && now[key].t === t) { delete now[key]; safeStore(now, sk); } })
    .catch(err => {
      if (!err || err.code !== "permission-denied") return;          // refused: shown in "قراءات ما انرفعت" at once
@@ -1660,7 +1679,7 @@ async function safeReplay(){
     const send = withW(it.col, noFirst(r.data));
     if (!isObj(send.u) && !("swt" in send) && !("swi" in send) && it.col !== "sup") { safeDrop(k, sk); continue; }
     try {
-      const how = await commit(FB.setDoc(FB.doc(db, it.col, it.id), revive(send), {merge:true}), "قراءة محفوظة على الجهاز (" + String(it.data.date || "") + ")");
+      const how = await commit(sendSplit(it.col, it.id, send), "قراءة محفوظة على الجهاز (" + String(it.data.date || "") + ")");
       if (how === "ok") { ok++; safeDrop(k, sk); }
     } catch (err) {
       // refused (its duty time is over): not tried again, but kept on the device for 30 days
