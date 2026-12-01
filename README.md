@@ -2,9 +2,9 @@
 
 برنامج مستقل لتسجيل قراءات ورقة DCR Operator Log Sheet. الدخول بكلمة سر: لكل شفت (A, B, C, D, F) حساب في DCR 1 وحساب في DCR 2، وحساب للمشرف.
 
-الرابط الحالي: https://mesh3998.github.io/dcr-log/
+الرابط: https://mew-kw.github.io/
 
-الرابط الجديد بعد نقل المستودع لمنظمة GitHub باسم mew-kw (وتسميته mew-kw.github.io): https://mew-kw.github.io/ (الدومين مضاف من الحين بـFirebase وreCAPTCHA ومفتاح الـAPI).
+المستودع: https://github.com/mew-kw/mew-kw.github.io (منظمة GitHub باسم mew-kw، مالكها mesh3998). الرابط القديم mesh3998.github.io/dcr-log ما عاد يشتغل.
 
 ## الملفات
 
@@ -47,7 +47,7 @@
 1. سو حساب بـgithub.com، وبعدها **New repository** باسم `dcr-log`، واختره **Public**.
 2. **Add file ← Upload files**: ارفع `index.html` و `config.js` و `firestore.rules` و `README.md`، واضغط **Commit changes**.
 3. **Settings ← Pages**: تحت Source اختر **Deploy from a branch**، والفرع `main` والمجلد `/ (root)`، واحفظ.
-4. بعد دقيقة يطلع الرابط: `https://اسم-حسابك.github.io/dcr-log/`
+4. بعد دقيقة يطلع الرابط: `https://اسم-حسابك.github.io/dcr-log/` (أو `https://اسم-الحساب.github.io/` إذا المستودع اسمه `اسم-الحساب.github.io`، مثل الحين)
 5. ارجع Firebase: **Authentication ← Settings ← Authorized domains ← Add domain** وضيف `اسم-حسابك.github.io`.
 6. إذا تغير الدومين: ضيفه بعد بمفتاح reCAPTCHA (google.com/recaptcha/admin) اللي رقمه بـ`config.js` (`appCheckKey`).
 
