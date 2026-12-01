@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Reading · نسخة احتياطية</title>
 <style>
+.grecaptcha-badge{visibility:hidden}
 body{margin:0;background:#EEF2F1;color:#12262B;font-family:"Segoe UI",Tahoma,system-ui,sans-serif;font-size:16px}
 main{max-width:440px;margin:40px auto;padding:20px;background:#fff;border:1px solid #C9D4D4;border-radius:10px;display:flex;flex-direction:column;gap:14px}
 h1{font-size:1.25rem;margin:0} p{margin:0;color:#586D72;font-size:.9375rem}
@@ -22,12 +23,13 @@ button:disabled{opacity:.6}
   <input id="pass" type="password" placeholder="كلمة سر المشرف" dir="ltr" autocomplete="current-password">
   <button id="go">تنزيل النسخة الاحتياطية</button>
   <p id="msg" role="status"></p>
+  <p style="font-size:.6875rem">Protected by reCAPTCHA · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Privacy</a> · <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer">Terms</a></p>
 </main>
 <script src="config.js"></script>
 <script type="module">
 const SDK = "https://www.gstatic.com/firebasejs/12.0.0/";
 const CFG = window.DCR_CONFIG || {}, DOMAIN = String(CFG.accountDomain || "dcr-log.example").toLowerCase();
-const COLS = ["sheets", "stamps", "night", "sup", "config"];
+const COLS = ["sheets", "stamps", "night", "sup", "config"];   // live (who is signed in) is not data
 const $ = id => document.getElementById(id), say = t => { $("msg").textContent = t; };
 function plain(x){
   if (x === null || typeof x !== "object") return x;
@@ -39,9 +41,12 @@ $("go").addEventListener("click", async () => {
   const pass = $("pass").value; if (!pass) return say("اكتب كلمة السر.");
   $("go").disabled = true; say("يجهز…");
   try {
-    const m = await Promise.all([import(SDK + "firebase-app.js"), import(SDK + "firebase-auth.js"), import(SDK + "firebase-firestore.js")]);
+    const m = await Promise.all([import(SDK + "firebase-app.js"), import(SDK + "firebase-auth.js"), import(SDK + "firebase-firestore.js"),
+                                 CFG.appCheckKey ? import(SDK + "firebase-app-check.js") : null]);
     const FB = Object.assign({}, m[0], m[1], m[2]);
-    const app = FB.initializeApp(CFG.firebase, "backup"), auth = FB.initializeAuth(app, {persistence: FB.inMemoryPersistence}), db = FB.getFirestore(app);
+    const app = FB.initializeApp(CFG.firebase, "backup");
+    if (m[3]) m[3].initializeAppCheck(app, {provider: new m[3].ReCaptchaEnterpriseProvider(CFG.appCheckKey), isTokenAutoRefreshEnabled: true});
+    const auth = FB.initializeAuth(app, {persistence: FB.inMemoryPersistence}), db = FB.getFirestore(app);
     await FB.signInWithEmailAndPassword(auth, "admin@" + DOMAIN, pass);
     const out = {app: "Reading", at: new Date().toISOString(), collections: {}};
     let n = 0;

@@ -5,9 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Reading</title>
+<!-- speed: the program's files start downloading together, before the page finishes reading -->
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js" crossorigin>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js" crossorigin>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js" crossorigin>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.0.0/firebase-app-check.js" crossorigin>
+<link rel="modulepreload" href="distiller.js">
+<link rel="preconnect" href="https://firestore.googleapis.com">
+<link rel="preconnect" href="https://identitytoolkit.googleapis.com">
+<link rel="preconnect" href="https://securetoken.googleapis.com">
+<link rel="preconnect" href="https://content-firebaseappcheck.googleapis.com">
+<link rel="preconnect" href="https://www.google.com">
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 :root{
   /* Layout: a control-room logbook. Sticky bar (sheet date + two views), then either the entry
@@ -224,6 +236,18 @@ body[data-role="shift"] .pick{grid-template-columns:1fr 1fr}
 .setgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 16px}
 @media (max-width:760px){ .setgrid{grid-template-columns:1fr 1fr} .pwcard .setgrid,.pwpick{grid-template-columns:1fr} body[data-role="shift"] .pick{grid-template-columns:1fr} .week th,.week td{padding:6px 2px} .week .wk,.week .uh{min-width:46px} }
 .login .fmsg{flex:none;min-height:1.4em}
+/* sign-in: who may sign in now, and how many are in */
+.live{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.live .lv{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+.live .lv-k{font-size:.75rem;color:var(--muted)}
+.live .lv-v{font-family:var(--font-num);font-size:1.25rem;font-weight:600;font-variant-numeric:tabular-nums}
+.live .lv.full{border-color:var(--warn);background:var(--warn-soft)}
+.live .lv.now{grid-column:1/-1;flex-direction:row;align-items:baseline;justify-content:space-between;background:var(--ok-soft);border-color:var(--ok)}
+.live .lv.now .lv-v{font-size:1.5rem}
+.credit{margin:28px auto 18px;text-align:center;font-size:.75rem;color:var(--muted);line-height:1.6}
+.credit .rc{display:block;font-size:.625rem;opacity:.8}
+.credit a{color:inherit}
+.grecaptcha-badge{visibility:hidden}
 /* what the signed-in shift may change right now */
 .matrix td.mine,.sheet td.mine,.sheet thead th.mine{background:var(--ok-soft)}
 body[data-role="shift"] .dcrs{grid-template-columns:1fr}
@@ -302,7 +326,7 @@ form.ro .num-in{background:transparent;border-style:dashed}
     <form id="loginform" novalidate>
       <div class="field"><span class="lab" id="lab-acc">الحساب</span><div class="seg accs" id="seg-acc" dir="ltr" role="group" aria-labelledby="lab-acc"></div></div>
       <div class="field" id="f-accdcr"><span class="lab" id="lab-accdcr">القسم</span><div class="seg num" id="seg-accdcr" dir="ltr" role="group" aria-labelledby="lab-accdcr"></div></div>
-      <p class="hint" id="dutyhint"></p>
+      <div class="live" id="live" aria-live="polite"></div>
       <div class="field"><label class="lab" for="pass">كلمة السر</label><input class="txt" id="pass" type="password" autocomplete="current-password" dir="ltr"></div>
       <button type="submit" class="primary" id="login">دخول</button>
       <p class="fmsg" id="lmsg" role="alert"></p>
@@ -451,6 +475,7 @@ form.ro .num-in{background:transparent;border-style:dashed}
     </section>
   </div>
 </main>
+<footer class="credit" dir="ltr">Developed by <span dir="rtl">مشعل الفريح</span><span class="rc">Protected by reCAPTCHA · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Privacy</a> · <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer">Terms</a></span></footer>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script src="config.js"></script>
@@ -544,7 +569,7 @@ const S = {
   docs:{}, stamps:{}, loaded:false, stale:false, failed:"", week:{key:"", by:{}},
   form:{dirty:false, swtDirty:false, saving:false, st:"run", rev:0, key:"", filledFor:""}
 };
-let FB = null, auth = null, db = null;
+let FB = null, AC = null, auth = null, db = null;
 (() => {
   const un = ls("dcr.unit"); if (UNITS.includes(un)) S.unit = un;
   S.group = groupOf(S.unit);
@@ -699,11 +724,11 @@ function renderUnits(){
     }).join("") + `</div>`).join("") + `</div>`;
   $("units").innerHTML = (S.role === "shift" ? [S.dcr] : [1, 2]).map(n => block("DCR " + n, n === 1 ? [0, 1] : [2, 3])).join("");
   $("ucount").textContent = SLOT_LABEL[S.slot] + "  ·  " + done + "/" + visibleUnits().length;
-  $("save").textContent = isLastUnit() ? "حفظ" : "المقطرة التالية";
+  $("save").textContent = isLastUnit() ? "رجوع لأول مقطرة" : "المقطرة التالية";
 }
 // the distillers of the DCR the selected one is in
 const blockOf = unit => DCR_UNITS[groupOf(unit) < 2 ? 0 : 1];
-// the last distiller of this DCR (D4B or D8B): its button is "حفظ"
+// the last distiller of this DCR (D4B or D8B): its button goes back to the first one
 const isLastUnit = () => { const b = blockOf(S.unit); return b[b.length - 1] === S.unit; };
 function prevSlot(slot){ const i = SLOTS.indexOf(slot); return i > 0 ? SLOTS[i-1] : null; }
 function renderPrev(){
@@ -1212,26 +1237,14 @@ async function leave(){
   if (r === "noshift") { toast("اختر الشفت أول عشان تنحفظ القراءة."); return false; }
   return r !== "error";
 }
-// "المقطرة التالية" moves to the next distiller without a reading. On the last one the button says
-// "حفظ": pressing it records the exact time the shift finished this reading time (seen by the admin only).
-let stamping = false;
+// "المقطرة التالية" moves to the next distiller without a reading (a stopped one is simply passed).
+// On the last one (D4B or D8B) the button goes back to the first one (D1A or D5A). Readings are stored as they are typed.
 async function onNext(ev){
   ev.preventDefault();
-  if (!db || !S.role || stamping || !(await leave())) return;
-  const unit = S.unit, slot = S.slot, date = S.date, block = blockOf(unit), dcr = block === DCR_UNITS[0] ? 1 : 2, i = block.indexOf(unit);
-  // in order D1A → D4B (or D5A → D8B); a stopped distiller is simply passed with no reading
-  const next = block[i + 1];
-  if (next) { await pickUnit(next, true); window.scrollTo({top: $("form").offsetTop - 70}); $("v1").focus({preventScroll:true}); return; }
-  const done = "انحفظت قراءات DCR " + dcr + " الساعة " + SLOT_LABEL[slot] + " ✓";
-  if (S.role !== "shift") return stat(done, "good");
-  if (!canEdit(unit, slot)) return stat("خلص وقت دوام شفتك، ما تقدر تحفظ.", "bad");
-  stamping = true; $("save").disabled = true;
-  try {
-    const how = await commit(FB.addDoc(FB.collection(db, "stamps"),
-      {date, month:monthOf(date), dcr, slot, s:S.shift, by:S.dcr + S.shift.toLowerCase(), at:FB.serverTimestamp()}));
-    stat(how === "ok" ? done : "انحفظت على الجهاز، وبترتفع أول ما يرجع النت.", "good"); toast(done);
-  } catch (err) { stat(errText(err), "bad"); }
-  finally { stamping = false; $("save").disabled = false; }
+  if (!db || !S.role || !(await leave())) return;
+  const block = blockOf(S.unit), i = block.indexOf(S.unit);
+  await pickUnit(block[i + 1] || block[0], true);
+  window.scrollTo({top: $("form").offsetTop - 70}); $("v1").focus({preventScroll:true});
 }
 let delArmed = 0;
 function resetDel(){ clearTimeout(delArmed); delArmed = 0; $("del").textContent = "مسح القراءة"; }
@@ -1307,7 +1320,7 @@ async function endShift(){
     if (S.stale) { S.ended = true; renderNotice(); return; }                          // offline: wait, so nothing waiting to upload is lost
     S.loginMsg = "خلص وقت دوام شفت " + S.shift + ". " + offDuty(S.shift, duty()).split(". ")[1];
     S.form.dirty = false; S.form.swtDirty = false;
-    await FB.signOut(auth).catch(() => {});
+    await signOutNow();
   } finally { ending = false; }
 }
 const VIEWS = ["entry", "night", "review", "sup"];
@@ -1417,7 +1430,7 @@ function renderNightMeta(){
   }
   $("n-meta").textContent = t;
   const b = DCR_UNITS[dcrOf(S.night.unit) - 1];
-  $("n-next").textContent = b[b.length - 1] === S.night.unit ? "حفظ" : "المقطرة التالية";
+  $("n-next").textContent = b[b.length - 1] === S.night.unit ? "رجوع لأول مقطرة" : "المقطرة التالية";
   $("n-next").disabled = !canEditNight(S.night.unit);
 }
 function renderNightState(){
@@ -1560,8 +1573,7 @@ function wireNight(){
     ev.preventDefault();
     if (!(await nightLeave())) return;
     const b = DCR_UNITS[dcrOf(S.night.unit) - 1], i = b.indexOf(S.night.unit);
-    if (i < b.length - 1) { await pickNightUnit(b[i + 1]); window.scrollTo({top: $("n-form").offsetTop - 70}); $("nv-h").focus({preventScroll:true}); return; }
-    const t = "انحفظت Night Reading حق DCR " + dcrOf(S.night.unit) + " ✓"; nmsg(t, "good"); toast(t);
+    await pickNightUnit(b[i + 1] || b[0]); window.scrollTo({top: $("n-form").offsetTop - 70}); $("nv-h").focus({preventScroll:true});
   });
   on("n-winsave", "click", onNightWin);
 }
@@ -1745,7 +1757,7 @@ function idleOut(){
   if (Date.now() - lastActive < IDLE_MS) return false;
   S.loginMsg = "طلعناك من الحساب لأن الصفحة بقت نص ساعة بدون استخدام. اكتب كلمة السر وادخل مرة ثانية.";
   S.form.dirty = false; S.form.swtDirty = false;
-  FB.signOut(auth).catch(() => {});
+  signOutNow();
   return true;
 }
 function onActivity(){ if (!idleOut()) touch(false); }
@@ -1792,6 +1804,7 @@ async function onPassword(ev){
       await FB.updatePassword(me, n1);
     } else {
       app2 = FB.initializeApp(CFG.firebase, "pw" + Date.now());
+      if (AC) AC.initializeAppCheck(app2, {provider: new AC.ReCaptchaEnterpriseProvider(CFG.appCheckKey), isTokenAutoRefreshEnabled: false});
       const a2 = FB.initializeAuth(app2, {persistence: FB.inMemoryPersistence});
       const cred = await FB.signInWithEmailAndPassword(a2, emailOf(acc, S.pw.dcr), cur);
       await FB.updatePassword(cred.user, n1);
@@ -1802,6 +1815,111 @@ async function onPassword(ev){
   finally { $("pw-save").disabled = false; if (app2) FB.deleteApp(app2).catch(() => {}); }
 }
 
+/* ---------- who is signed in now: two per DCR, five for the admin ---------- */
+// live/<seat>: d1_1, d1_2 (DCR 1), d2_1, d2_2 (DCR 2), ad_1 … ad_5 (admin) = {a: "1d" or "admin", sid: this device, t: server time}
+// A signed-in device holds one seat and refreshes it every 90 s; a seat not refreshed for 4 minutes is free again.
+// firestore.rules enforce it on the server: a fresh seat of the same account held by another device cannot be taken.
+// The seats only say how many are in; the sign-in page reads them to show the count.
+const LIVE_MAX = {1:2, 2:2, admin:5};
+const LIVE_STALE = 4 * 60000, LIVE_BEAT = 90000;
+const liveIds = k => k === "admin" ? [1, 2, 3, 4, 5].map(i => "ad_" + i) : [1, 2].map(i => "d" + k + "_" + i);
+const SID = (() => {
+  let x = ls("dcr.sid");
+  if (!x || !/^[a-z0-9]{12,40}$/.test(x)) { x = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => (b % 36).toString(36)).join(""); ls("dcr.sid", x); }
+  return x;
+})();
+const L = {docs:null, unsub:null, slot:"", key:1, acct:"", beat:0, beating:false};
+const liveFresh = (x, now) => !!x && typeof x.a === "string" && isNum(msOf(x.t)) && now - msOf(x.t) < LIVE_STALE;
+// seats of this account held now by other devices (or by anyone, for the count on the sign-in page)
+function liveTaken(k, acct, all){
+  if (!L.docs) return 0;
+  const now = Date.now();
+  return liveIds(k).filter(id => { const x = L.docs[id]; return liveFresh(x, now) && x.a === acct && (all || x.sid !== SID); }).length;
+}
+const fullMsg = k => k === "admin"
+  ? "حساب المشرف فيه 5 داخلين الحين، وهذا الحد. تقدر تدخل أول ما يطلع واحد."
+  : "DCR " + k + " فيه شخصين داخلين الحين، وهذا الحد. تقدر تدخل أول ما يطلع واحد منهم.";
+function watchLive(on){
+  if (L.unsub) { try { L.unsub(); } catch (e) {} L.unsub = null; }
+  if (!on || !db) return;
+  L.unsub = FB.onSnapshot(FB.collection(db, "live"),
+    snap => { const d = {}; snap.forEach(x => { d[x.id] = x.data(); }); L.docs = d; renderLive(); },
+    () => { L.docs = null; renderLive(); });
+}
+function renderLive(){
+  const d = duty(), el = $("live"); if (!el) return;
+  let h = `<div class="lv now"><span class="lv-k">الشفت المسموح الحين · ${d.period.toUpperCase()} <span dir="ltr">${RANGE[d.period]}</span></span><span class="lv-v" dir="ltr">${d.shift}</span></div>`;
+  for (const n of [1, 2]) {
+    const c = L.docs ? liveTaken(n, n + d.shift.toLowerCase(), true) : null;
+    h += `<div class="lv${c !== null && c >= LIVE_MAX[n] ? " full" : ""}"><span class="lv-k">داخلين الحين · <span dir="ltr">DCR ${n}</span></span>` +
+         `<span class="lv-v" dir="ltr">${c === null ? "–" : c + " / " + LIVE_MAX[n]}</span></div>`;
+  }
+  el.innerHTML = h;
+}
+const liveSet = id => FB.setDoc(FB.doc(db, "live", id), {a:L.acct, sid:SID, t:FB.serverTimestamp()});
+// Take a seat for the signed-in account: this device's own seat first, then a free one.
+// "ok", "full", or "offline" (no network: the app opens and the seat is taken when it returns).
+async function claimLive(){
+  L.key = S.role === "admin" ? "admin" : S.dcr;
+  L.acct = S.role === "admin" ? "admin" : S.dcr + S.shift.toLowerCase();
+  L.slot = "";
+  const ids = liveIds(L.key), cur = {};
+  try {
+    const snaps = await Promise.race([Promise.all(ids.map(id => FB.getDocFromServer(FB.doc(db, "live", id)))), sleep(6000).then(() => null)]);
+    if (!snaps) return "offline";
+    snaps.forEach(x => { if (x.exists()) cur[x.id] = x.data(); });
+  } catch (e) { return "offline"; }
+  const now = Date.now(), held = id => liveFresh(cur[id], now) && cur[id].a === L.acct && cur[id].sid !== SID;
+  const order = ids.filter(id => cur[id] && cur[id].sid === SID).concat(ids.filter(id => !(cur[id] && cur[id].sid === SID) && !held(id)), ids.filter(held));
+  for (const id of order) {
+    try {
+      const r = await Promise.race([liveSet(id).then(() => "ok"), sleep(6000).then(() => "slow")]);
+      L.slot = id;
+      return r === "ok" ? "ok" : "offline";
+    } catch (e) { if (!e || e.code !== "permission-denied") { L.slot = id; return "offline"; } }
+  }
+  return "full";
+}
+function startBeat(){ stopBeat(); L.beat = setInterval(beat, LIVE_BEAT); }
+function stopBeat(){ clearInterval(L.beat); L.beat = 0; }
+async function beat(){
+  if (!db || !S.role || L.beating) return;
+  L.beating = true;
+  try {
+    if (!L.slot) { const r = await claimLive(); if (r === "full") return seatLost(); return; }
+    await liveSet(L.slot);
+  } catch (e) {
+    if (e && e.code === "permission-denied") {                 // the seat was taken while this device was away
+      if (S.role === "shift" && duty().shift !== S.shift) return;   // end of duty: endShift signs out
+      L.slot = ""; const r = await claimLive(); if (r === "full") seatLost();
+    }
+  } finally { L.beating = false; }
+}
+async function seatLost(){
+  if (S.form.dirty || S.form.swtDirty) await Promise.race([saveNow(), sleep(4000)]);
+  if (S.night.dirty || S.night.swiDirty) await Promise.race([nightSaveNow(), sleep(4000)]);
+  S.loginMsg = "طلعناك لأن الصفحة كانت مسكرة فترة ودخل غيرك. " + fullMsg(L.key);
+  S.form.dirty = false; S.form.swtDirty = false;
+  stopBeat(); L.slot = "";
+  await FB.signOut(auth).catch(() => {});
+}
+// Sign out and free the seat at once (a seat left behind frees itself after 4 minutes).
+async function signOutNow(){
+  stopBeat();
+  const id = L.slot; L.slot = "";
+  if (id && db) await Promise.race([FB.deleteDoc(FB.doc(db, "live", id)).catch(() => {}), sleep(1500)]);
+  await FB.signOut(auth).catch(() => {});
+}
+// Wrong passwords: after 5 in a row this device waits 1 minute, then 2, 4 … up to 15 (Firebase limits on its side too).
+function failRec(){ try { const f = JSON.parse(ls("dcr.fail") || "{}"); return f && typeof f === "object" ? f : {}; } catch (e) { return {}; } }
+function lockLeft(){ const f = failRec(); return isNum(f.until) ? Math.max(0, f.until - Date.now()) : 0; }
+function noteFail(){
+  const f = failRec(); f.n = (isNum(f.n) ? f.n : 0) + 1;
+  if (f.n >= 5) f.until = Date.now() + Math.min(15 * 60000, 60000 * Math.pow(2, f.n - 5));
+  ls("dcr.fail", JSON.stringify(f));
+}
+function clearFail(){ ls("dcr.fail", "{}"); }
+
 /* ---------- sign-in ---------- */
 const ACCS = SHIFTS.map(s => ({k:s, t:s})).concat([{k:"admin", t:"المشرف"}]);
 // sign-in names: admin, or DCR number + shift letter, like 1a and 2a
@@ -1810,13 +1928,13 @@ function renderAcc(){
   seg("seg-acc", ACCS, S.acc, "acc");
   seg("seg-accdcr", [{k:1, t:"DCR 1"}, {k:2, t:"DCR 2"}], S.accDcr, "accdcr");
   $("f-accdcr").hidden = S.acc === "admin";
-  const d = duty();
-  $("dutyhint").textContent = "على الدوام الحين: شفت " + d.shift + " · " + d.period.toUpperCase() + " (" + RANGE[d.period] + "). باقي الشفتات ما تقدر تدخل بغير وقت دوامها.";
+  renderLive();
 }
 function showLogin(){
   $("loading").hidden = true; $("app").hidden = true; $("who").hidden = true; $("pwcard").hidden = true; $("view-login").hidden = false;
   if (S.acc !== "admin") S.acc = duty().shift;            // start on the shift whose duty it is now
   renderAcc(); lmsg(S.loginMsg); S.loginMsg = "";
+  watchLive(true);
 }
 function loginError(err){
   const c = (err && err.code) || "";
@@ -1833,15 +1951,21 @@ async function onLogin(ev){
   const pass = $("pass").value;
   if (S.acc !== "admin") { const d = duty(); if (d.shift !== S.acc) { renderAcc(); return lmsg(offDuty(S.acc, d)); } }
   if (!pass) return lmsg("اكتب كلمة السر.");
+  const wait = lockLeft();
+  if (wait) return lmsg("محاولات غلط وايد. جرّب بعد " + Math.ceil(wait / 60000) + " دقيقة.");
+  const k = S.acc === "admin" ? "admin" : S.accDcr;
+  if (liveTaken(k, S.acc === "admin" ? "admin" : S.accDcr + S.acc.toLowerCase()) >= LIVE_MAX[k]) return lmsg(fullMsg(k));
   $("login").disabled = true; lmsg("");
   touch(true);
-  try { await FB.signInWithEmailAndPassword(auth, emailOf(S.acc, S.accDcr), pass); $("pass").value = ""; ls("dcr.acc", S.acc); ls("dcr.accdcr", String(S.accDcr)); }
-  catch (err) { lmsg(loginError(err)); }
+  try { await FB.signInWithEmailAndPassword(auth, emailOf(S.acc, S.accDcr), pass); $("pass").value = ""; clearFail(); ls("dcr.acc", S.acc); ls("dcr.accdcr", String(S.accDcr)); }
+  catch (err) { if (/wrong-password|invalid-credential|invalid-login|user-not-found/.test((err && err.code) || "")) noteFail(); lmsg(loginError(err)); }
   finally { $("login").disabled = false; }
 }
-function onAuth(user){
-  stopData();
-  if (!user) { S.role = null; showLogin(); return; }
+let authSeq = 0;
+async function onAuth(user){
+  const my = ++authSeq;
+  stopData(); stopBeat();
+  if (!user) { S.role = null; L.slot = ""; showLogin(); return; }
   const email = String(user.email || "").toLowerCase();
   const m = /^([12])([a-z])@(.+)$/.exec(email);
   if (m && m[3] === DOMAIN && SHIFTS.includes(m[2].toUpperCase())) { S.role = "shift"; S.shift = m[2].toUpperCase(); S.dcr = Number(m[1]); }
@@ -1853,10 +1977,15 @@ function onAuth(user){
   }
   lastActive = Number(ls("dcr.active")) || Date.now();      // a restored session continues from its last activity
   if (idleOut()) return;
-  startApp();
+  if (!$("view-login").hidden) lmsg("يدخل…");
+  const seat = await claimLive();                            // two per DCR, five for the admin
+  if (my !== authSeq) return;
+  if (seat === "full") { S.loginMsg = fullMsg(L.key); S.role = null; await FB.signOut(auth).catch(() => {}); return; }
+  lmsg(""); startBeat(); startApp();
 }
 function startApp(){
   const admin = S.role === "admin";
+  watchLive(false);
   document.body.dataset.role = S.role;
   $("loading").hidden = true; $("view-login").hidden = true; $("app").hidden = false; $("who").hidden = false;
   $("pwcard").hidden = true; $("monthly").hidden = true; $("cal").hidden = true;
@@ -1894,7 +2023,7 @@ function wire(){
     const rn = await nightSaveNow();
     if (rn === "invalid" || rn === "error") return toast("قراءة Night Reading ما انحفظت. صححها أول.");
     if (r === "queued") return toast("في قراءات ما ارتفعت للحين لأن النت مقطوع. لا تطلع لين يرجع النت.");
-    FB.signOut(auth).catch(() => {});
+    signOutNow();
   });
   on("seg-shift", "click", ev => { const k = pressed(ev, "shift"); if (!k || S.role !== "admin") return; S.shift = k; renderSegs(); if (S.form.dirty || S.form.swtDirty) saveNow(); else stat(AUTO_NOTE, "note"); });
   on("seg-period", "click", ev => {
@@ -1962,7 +2091,7 @@ function wire(){
   wireNight(); wireSup();
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { if (S.form.dirty || S.form.swtDirty) saveNow(); if (S.night.dirty || S.night.swiDirty) nightSaveNow(); return; }   // store at once when the page is put away
-    if (!idleOut()) applyClock(false);
+    if (!idleOut()) { applyClock(false); if (S.role) beat(); }
   });
   window.addEventListener("pagehide", () => { if (S.form.dirty || S.form.swtDirty) saveNow(); if (S.night.dirty || S.night.swiDirty) nightSaveNow(); });
   for (const name of ["pointerdown", "keydown", "input", "wheel", "touchstart"]) document.addEventListener(name, onActivity, {capture:true, passive:true});
@@ -1976,11 +2105,15 @@ async function boot(){
   const fc = CFG.firebase || {};
   if (!fc.apiKey || !fc.projectId) return fatal("البرنامج مو مربوط بقاعدة البيانات للحين. عبّي بيانات Firebase بملف config.js.");
   try {
-    const m = await Promise.all([import(SDK + "firebase-app.js"), import(SDK + "firebase-auth.js"), import(SDK + "firebase-firestore.js")]);
-    FB = Object.assign({}, m[0], m[1], m[2]);
+    const m = await Promise.all([import(SDK + "firebase-app.js"), import(SDK + "firebase-auth.js"), import(SDK + "firebase-firestore.js"),
+                                 CFG.appCheckKey ? import(SDK + "firebase-app-check.js") : null]);
+    FB = Object.assign({}, m[0], m[1], m[2]); AC = m[3];
   } catch (e) { return fatal("ما قدرنا نحمّل البرنامج. تأكد من النت وحدّث الصفحة."); }
   try {
-    const app = FB.initializeApp(fc); auth = FB.getAuth(app);
+    const app = FB.initializeApp(fc);
+    // App Check: only this site, in a real browser, can reach the data (blocks scripts and copies elsewhere)
+    if (AC) AC.initializeAppCheck(app, {provider: new AC.ReCaptchaEnterpriseProvider(CFG.appCheckKey), isTokenAutoRefreshEnabled: true});
+    auth = FB.getAuth(app);
     // keep data and unsent writes in the browser's storage, so a closed or stuck page loses nothing
     try { db = FB.initializeFirestore(app, {localCache: FB.persistentLocalCache({tabManager: FB.persistentMultipleTabManager()})}); }
     catch (e) { db = FB.getFirestore(app); }

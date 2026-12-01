@@ -81,29 +81,31 @@ service cloud.firestore {
         && after.get(units[2], {}).diff(before.get(units[2], {})).affectedKeys().hasOnly(slots)
         && after.get(units[3], {}).diff(before.get(units[3], {})).affectedKeys().hasOnly(slots);
     }
-    // ضغطة "حفظ" من الشفت اللي على الدوام، لقسمه ولوقت من فترته
-    function stampOk(m) {
-      let d = request.resource.data;
-      return onDuty(m)
-        && d.date.matches(dayRe(m))
-        && d.slot in slotsAt(m)
-        && request.auth.token.email == d.by + '@dcr-log.example'
-        && d.by == string(d.dcr) + d.s.lower();
-    }
     // الدقيقة الحين. وفيه 10 دقايق بعد نهاية الدوام بس عشان القراءة اللي انحفظت آخر لحظة أو بدون نت توصل.
     function nowMin() {
       return shiftMin(request.time.toMillis());
     }
 
     // ورقة القراءات: مستند لكل تاريخ ولكل ورقة (4 مقطرات)، اسمه مثل 2026-11-11_1
+    // التاريخ مثل 2026-11-11، والشهر أول 7 حروف منه
+    function dateOk(d) {
+      return d.date is string
+        && d.date.matches('^20[0-9]{2}-[01][0-9]-[0-3][0-9]$')
+        && d.month is string
+        && d.month == d.date[0:7];
+    }
     function sheetValid(id) {
-      return request.resource.data.g is int
-        && request.resource.data.g >= 0
-        && request.resource.data.g <= 3
-        && mayWrite(request.resource.data.g)
-        && request.resource.data.date is string
-        && request.resource.data.month is string
-        && id == request.resource.data.date + '_' + string(request.resource.data.g);
+      let d = request.resource.data;
+      return d.keys().hasOnly(['date', 'month', 'g', 'u', 'swt'])
+        && d.g is int
+        && d.g >= 0
+        && d.g <= 3
+        && mayWrite(d.g)
+        && dateOk(d)
+        && d.get('u', {}) is map
+        && d.get('u', {}).keys().hasOnly(unitsOf(d.g))
+        && (d.get('swt', null) == null || d.get('swt', null) is number)
+        && id == d.date + '_' + string(d.g);
     }
     match /sheets/{id} {
       allow read: if known();
@@ -114,21 +116,10 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // وقت ضغط "حفظ" على آخر مقطرة: الشفت يضيف بس، والمشرف بس يشوف
+    // أوقات ضغط "حفظ" القديمة (الزر انشال): المشرف بس يشوفها، ومحد يضيف جديد
     match /stamps/{id} {
-      allow read: if isAdmin();
-      allow create: if (isDcr1() || isDcr2())
-        && request.resource.data.keys().hasOnly(['date', 'month', 'dcr', 'slot', 's', 'by', 'at'])
-        && request.resource.data.date is string
-        && request.resource.data.month is string
-        && request.resource.data.dcr in [1, 2]
-        && request.resource.data.s in ['A', 'B', 'C', 'D', 'F']
-        && request.resource.data.slot is string
-        && request.resource.data.by is string
-        && request.resource.data.at == request.time
-        && (stampOk(nowMin()) || stampOk(nowMin() - 10));
-      allow update: if false;
-      allow delete: if isAdmin();
+      allow read, delete: if isAdmin();
+      allow create, update: if false;
     }
 
     // ---------- Night Reading: مستند لكل تاريخ ولكل قسم، اسمه مثل 2026-11-22_1 ----------
@@ -157,8 +148,10 @@ service cloud.firestore {
       let d = request.resource.data;
       return d.keys().hasOnly(['date', 'month', 'dcr', 'u', 'swi'])
         && d.dcr in [1, 2]
-        && d.date is string
-        && d.month is string
+        && dateOk(d)
+        && d.get('u', {}) is map
+        && d.get('u', {}).keys().hasOnly(dcrUnits(d.dcr))
+        && (d.get('swi', null) == null || d.get('swi', null) is number)
         && id == d.date + '_' + string(d.dcr)
         && (isAdmin() || (isDcr1() && d.dcr == 1) || (isDcr2() && d.dcr == 2));
     }
@@ -180,6 +173,44 @@ service cloud.firestore {
     match /config/{id} {
       allow read: if known();
       allow write: if isAdmin();
+    }
+
+    // ---------- مين داخل الحين: شخصين لكل قسم، و5 للمشرف ----------
+    // live/d1_1 و d1_2 (DCR 1)، d2_1 و d2_2 (DCR 2)، ad_1 إلى ad_5 (المشرف) = {a: الحساب, sid: الجهاز, t: وقت السيرفر}
+    // الجهاز الداخل يحجز مقعد ويجدده كل دقيقة ونص. المقعد اللي ما تجدد 4 دقايق يصير فاضي.
+    // صفحة الدخول تقرا العدد بس (ما فيه قراءات ولا أسماء).
+    function acct() {
+      return request.auth.token.email.split('@')[0];
+    }
+    function seats() {
+      return isAdmin() ? ['ad_1', 'ad_2', 'ad_3', 'ad_4', 'ad_5']
+           : isDcr1() ? ['d1_1', 'd1_2']
+           : isDcr2() ? ['d2_1', 'd2_2'] : [];
+    }
+    // المقعد فاضي، أو لنفس الجهاز، أو لحساب شفت ثاني (خلص دوامه)، أو ما تجدد 4 دقايق
+    function seatFree() {
+      return resource == null
+        || resource.data.get('sid', '') == request.resource.data.sid
+        || resource.data.get('a', '') != request.resource.data.a
+        || resource.data.get('t', request.time) < request.time - duration.value(4, 'm');
+    }
+    match /live/{id} {
+      allow read: if true;
+      allow create, update: if known()
+        && id in seats()
+        && request.resource.data.keys().hasOnly(['a', 'sid', 't'])
+        && request.resource.data.a == acct()
+        && request.resource.data.sid is string
+        && request.resource.data.sid.matches('^[a-z0-9]{12,40}$')
+        && request.resource.data.t == request.time
+        && (isAdmin() || onDuty(nowMin()) || onDuty(nowMin() - 10))
+        && seatFree();
+      allow delete: if known() && id in seats() && resource.data.get('a', '') == acct();
+    }
+
+    // أي شي ثاني ممنوع
+    match /{other=**} {
+      allow read, write: if false;
     }
   }
 }

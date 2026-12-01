@@ -16,5 +16,7 @@ window.DCR_CONFIG = {
   // المشرف: admin@dcr-log.example
   // إذا غيرت النطاق هني، غيره بعد بملف firestore.rules.
   accountDomain: "dcr-log.example",
+  // App Check (reCAPTCHA Enterprise): مفتاح الموقع، مو سري. الدومينات المسموحة: mew-kw.github.io
+  appCheckKey: "6LfRrTsuAAAAAKu-dHaURd14V-b-iJQ6kH3kbZDK",
   title: "Reading"
 };
