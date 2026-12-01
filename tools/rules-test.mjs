@@ -87,12 +87,19 @@ if (process.env.PROBE) {
     const u = {D1A: Object.fromEntries(sl.slice(0, k).map(y => [y, pe("1" + D, D.toUpperCase())]))};
     try { await setDoc(doc(db, "sheets", d0 + "_0"), {date: d0, month: M0, g: 0, u}); return true; } catch (e) { return false; }
   }
-  for (const [name, src] of Object.entries(variants)) {
-    if (!["current", "noNums", "noEntries"].includes(name)) continue;
-    await put(src); const out = [];
-    for (const k of [1, 2, 3, 6]) out.push("admin" + k + ":" + ((await tryWrite("admin", k)) ? "ok" : "NO"));
-    for (const k of [1, 2]) out.push("shift" + k + ":" + (sl.length >= k ? ((await tryWrite("shift", k)) ? "ok" : "NO") : "-"));
-    console.log("PROBE", name.padEnd(11), out.join(" "));
+  const V2 = {
+    full: rules,
+    noEntries: cut(rules, "sheetEntriesOk", "true"),
+    slotIfOnly: cut(rules, "sheetEntryOk", "true"),
+    entryOkOnly: cut(rules, "sheetEntryOk", "entryOk(e, old)"),
+    keysStOnly: cut(rules, "sheetEntryOk", "e.keys().hasOnly(['s', 'st', 'v', 'by', 'at', 'f']) && e.get('st', 'run') in ['run', 'SB', 'AM', 'NA']"),
+    numsOnly: cut(rules, "sheetEntryOk", "sheetNums(e.v)"),
+  };
+  for (const [name, src] of Object.entries(V2)) {
+    await put(src); let maxk = 0;
+    for (const k of [1, 2, 3, 4, 5, 6]) { if (await tryWrite("admin", k)) maxk = k; else break; }
+    let sh = "-"; if (sl.length) sh = (await tryWrite("shift", 1)) ? "ok" : "NO";
+    console.log("PROBE", name.padEnd(12), "admin max readings per write:", maxk, " shift1:", sh);
   }
   await env.cleanup(); process.exit(0);
 }
