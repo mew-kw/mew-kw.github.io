@@ -87,18 +87,28 @@ if (process.env.PROBE) {
     const u = {D1A: Object.fromEntries(sl.slice(0, k).map(y => [y, pe("1" + D, D.toUpperCase())]))};
     try { await setDoc(doc(db, "sheets", d0 + "_0"), {date: d0, month: M0, g: 0, u}); return true; } catch (e) { return false; }
   }
-  const base = cut(rules, "sheetEntryOk", "sheetNums(e.v)");
-  const V2 = {
-    numsOnly: base,
-    letBound: base.replace(/(function sheetNums\(v\) \{)[\s\S]*?\n    \}/, "$1\n      let w = v;\n      return (w.get('1', 0) is number || w['1'] == null) && (w.get('2', 0) is number || w['2'] == null) && (w.get('3', 0) is number || w['3'] == null) && (w.get('4', 0) is number || w['4'] == null) && (w.get('5', 0) is number || w['5'] == null) && (w.get('6', 0) is number || w['6'] == null) && (w.get('7', 0) is number || w['7'] == null) && (w.get('8', 0) is number || w['8'] == null) && (w.get('9', 0) is number || w['9'] == null) && (w.get('10', 0) is number || w['10'] == null) && (w.get('11', 0) is number || w['11'] == null) && (w.get('12', 0) is number || w['12'] == null) && (w.get('13', 0) is number || w['13'] == null) && (w.get('14', 0) is number || w['14'] == null) && (w.get('15', 0) is number || w['15'] == null) && (w.get('16', 0) is number || w['16'] == null) && (w.get('17', 0) is number || w['17'] == null) && (w.get('18', 0) is number || w['18'] == null) && (w.get('19', 0) is number || w['19'] == null) && (w.get('20', 0) is number || w['20'] == null) && (w.get('21', 0) is number || w['21'] == null) && (w.get('22', 0) is number || w['22'] == null) && (w.get('23', 0) is number || w['23'] == null) && (w.get('24', 0) is number || w['24'] == null) && (w.get('25', 0) is number || w['25'] == null);\n    }"),
-    letVals: base.replace(/(function sheetNums\(v\) \{)[\s\S]*?\n    \}/, "$1\n      let x = v.values();\n      return (x.size() <= 0 || x[0] is number || x[0] == null) && (x.size() <= 1 || x[1] is number || x[1] == null) && (x.size() <= 2 || x[2] is number || x[2] == null) && (x.size() <= 3 || x[3] is number || x[3] == null) && (x.size() <= 4 || x[4] is number || x[4] == null) && (x.size() <= 5 || x[5] is number || x[5] == null) && (x.size() <= 6 || x[6] is number || x[6] == null) && (x.size() <= 7 || x[7] is number || x[7] == null) && (x.size() <= 8 || x[8] is number || x[8] == null) && (x.size() <= 9 || x[9] is number || x[9] == null) && (x.size() <= 10 || x[10] is number || x[10] == null) && (x.size() <= 11 || x[11] is number || x[11] == null) && (x.size() <= 12 || x[12] is number || x[12] == null) && (x.size() <= 13 || x[13] is number || x[13] == null) && (x.size() <= 14 || x[14] is number || x[14] == null) && (x.size() <= 15 || x[15] is number || x[15] == null) && (x.size() <= 16 || x[16] is number || x[16] == null) && (x.size() <= 17 || x[17] is number || x[17] == null) && (x.size() <= 18 || x[18] is number || x[18] == null) && (x.size() <= 19 || x[19] is number || x[19] == null) && (x.size() <= 20 || x[20] is number || x[20] == null) && (x.size() <= 21 || x[21] is number || x[21] == null) && (x.size() <= 22 || x[22] is number || x[22] == null) && (x.size() <= 23 || x[23] is number || x[23] == null) && (x.size() <= 24 || x[24] is number || x[24] == null);\n    }"),
-    directE: cut(rules, "sheetEntryOk", "true").replace("|| sheetEntryOk(request.resource.data.u[U][S], b.get(U, {}).get(S, {}));", "|| sheetNums(request.resource.data.u[U][S].v);"),
-  };
+  // shift writes at a fixed time with both of its reading times open (today 20:00 Kuwait), whatever the clock says
+  const mFix = Math.floor(m / 1440) * 1440 + 780, DF = dutyAt(mFix), dF = dayOf(mFix), slF = slotsAt(mFix);
+  const fix = src => src.replace("return shiftMin(request.time.toMillis());", "return " + mFix + ";");
+  async function shiftW(k, oneBox){
+    const db = env.authenticatedContext("u-sf", {email: "1" + DF + DOM}).firestore(), id = dF + "_0";
+    const e = (o = {}) => Object.assign({s: DF.toUpperCase(), st: "run", v, by: "1" + DF, at: serverTimestamp(), f: serverTimestamp()}, o);
+    await env.withSecurityRulesDisabled(async c => { await deleteDoc(doc(c.firestore(), "sheets", id)); });
+    try {
+      if (oneBox) {
+        await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), "sheets", id), {date: dF, month: dF.slice(0, 7), g: 0, u: {D1A: {[slF[0]]: {s: DF.toUpperCase(), st: "run", v, by: "1" + DF, at: Timestamp.now(), f: Timestamp.now()}}, D2A: {[slF[0]]: {s: "A", v}}}}); });
+        await setDoc(doc(db, "sheets", id), {date: dF, month: dF.slice(0, 7), g: 0, u: {D1A: {[slF[0]]: {s: DF.toUpperCase(), st: "run", v: {"3": 7.25}, by: "1" + DF, at: serverTimestamp()}}}}, {merge: true});
+      } else {
+        await setDoc(doc(db, "sheets", id), {date: dF, month: dF.slice(0, 7), g: 0, u: {D1A: Object.fromEntries(slF.slice(0, k).map(x => [x, e()]))}});
+      }
+      return "ok";
+    } catch (err) { return "NO"; }
+  }
+  const V2 = {full: rules, noEntries: cut(rules, "sheetEntriesOk", "true")};
   for (const [name, src] of Object.entries(V2)) {
-    await put(src); let maxk = 0;
+    await put(fix(src)); let maxk = 0;
     for (const k of [1, 2, 3, 4, 5, 6]) { if (await tryWrite("admin", k)) maxk = k; else break; }
-    let sh = "-"; if (sl.length) sh = (await tryWrite("shift", 1)) ? "ok" : "NO";
-    console.log("PROBE", name.padEnd(12), "admin max readings per write:", maxk, " shift1:", sh);
+    console.log("PROBE", name.padEnd(10), "admin max:", maxk, "| shift new 25 boxes:", await shiftW(1), "| shift 2 times x 25:", await shiftW(2), "| shift change 1 box:", await shiftW(1, true));
   }
   await env.cleanup(); process.exit(0);
 }
