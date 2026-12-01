@@ -88,15 +88,11 @@ if (process.env.PROBE) {
     try { await setDoc(doc(db, "sheets", d0 + "_0"), {date: d0, month: M0, g: 0, u}); return true; } catch (e) { return false; }
   }
   for (const [name, src] of Object.entries(variants)) {
-    const out = [];
-    for (const [kind, k] of [["shift", 1], ["admin", 1], ["admin", 2]]) {
-      let lo = -1, hi = 400;                     // lo passes (-1: not even with 0), hi fails
-      await put(pad(src, 0)); if (!(await tryWrite(kind, k))) { out.push(kind + k + ":fails"); continue; }
-      lo = 0;
-      while (hi - lo > 8) { const mid = (lo + hi) >> 1; await put(pad(src, mid)); if (await tryWrite(kind, k)) lo = mid; else hi = mid; }
-      out.push(kind + k + ":spare " + lo);
-    }
-    console.log("PROBE", name.padEnd(11), out.join("  "));
+    if (!["current", "noNums", "noEntries"].includes(name)) continue;
+    await put(src); const out = [];
+    for (const k of [1, 2, 3, 6]) out.push("admin" + k + ":" + ((await tryWrite("admin", k)) ? "ok" : "NO"));
+    for (const k of [1, 2]) out.push("shift" + k + ":" + (sl.length >= k ? ((await tryWrite("shift", k)) ? "ok" : "NO") : "-"));
+    console.log("PROBE", name.padEnd(11), out.join(" "));
   }
   await env.cleanup(); process.exit(0);
 }
