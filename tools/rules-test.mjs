@@ -83,7 +83,7 @@ const ST = serverTimestamp;
 let pass = 0, fail = 0;
 async function t(name, ok, fn){
   try { await (ok ? assertSucceeds(fn()) : assertFails(fn())); pass++; console.log("  ok   " + name); }
-  catch (e) { fail++; console.log("  FAIL " + name + " — " + (e && e.message || e).split("\n")[0]); }
+  catch (e) { fail++; console.log("  FAIL " + name + " — " + String(e && e.message || e).replace(/\s+/g, " ").slice(0, 600)); }
 }
 const mset = (db, c, id, data) => setDoc(doc(db, c, id), data, {merge: true});
 const e1 = (o = {}) => Object.assign({s: D.toUpperCase(), st: "run", v: {"1": 10.5, "2": null}, by: "1" + D, at: ST(), f: ST()}, o);
@@ -110,6 +110,9 @@ if (slots.length) {
 } else console.log("  (no reading time open now: shift sheet writes skipped)");
 console.log("1) sheets: admin");
 const aid = date + "_2", ae = (o = {}) => Object.assign({s: "B", st: "run", v: {"1": 5}, by: "admin", at: ST(), f: ST()}, o);
+await t("diag: v with a null", true, () => mset(adm, "sheets", date + "_3", sh("D7A", "0800", ae({v: {"1": 5, "2": null}}), 3)));
+await t("diag: v 25 numbers", true, () => mset(adm, "sheets", date + "_3", sh("D7A", "1200", ae({v: Object.fromEntries(Array.from({length: 25}, (_, i) => [String(i + 1), i + 0.5]))}), 3)));
+await t("diag: 2 readings", true, () => mset(adm, "sheets", date + "_3", {date, month, g: 3, u: {D7B: {"0800": ae(), "1200": ae()}}}));
 await t("valid, any shift letter", true, () => mset(adm, "sheets", aid, sh("D5A", "0800", ae(), 2)));
 await t("4 readings in one write", true, () => mset(adm, "sheets", aid, {date, month, g: 2, u: {D5B: {"0800": ae(), "1200": ae({s: "C"})}, D6A: {"1600": ae()}, D6B: {"0500": ae({s: "F"})}}}));
 await t("s = Z", false, () => mset(adm, "sheets", aid, sh("D5A", "1200", ae({s: "Z"}), 2)));
