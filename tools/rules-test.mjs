@@ -54,29 +54,38 @@ const date = dayOf(m), month = date.slice(0, 7), slots = slotsAt(m), pn = Math.f
 console.log(`now: duty ${D.toUpperCase()}, sheet ${date}, open times [${slots}], period no ${pn}`);
 
 const env = await initializeTestEnvironment({projectId: "demo-" + P, firestore: {rules}});
-// cost probe: how many expressions one admin write of a full reading evaluates, per line of firestore.rules
+// cost probe: for rule variants, how many readings one write can carry before Firestore's 1000-expression limit
 if (process.env.PROBE) {
-  const v = Object.fromEntries(Array.from({length: 25}, (_, i) => [String(i + 1), i + 0.5]));
-  const pdb = env.authenticatedContext("u-admin", {email: "admin" + DOM}).firestore();
-  const pe = (who, s) => ({s, st: "run", v, by: who, at: serverTimestamp(), f: serverTimestamp()});
-  const sl = slotsAt(m), d0 = dayOf(m);
-  const data = process.env.PROBE === "2"
-    ? {date: d0, month: d0.slice(0, 7), g: 2, u: {D5A: {"0800": pe("admin", "B"), "1200": pe("admin", "B")}}}
-    : process.env.PROBE === "s"
-    ? {date: d0, month: d0.slice(0, 7), g: 0, u: {D1A: {[sl[0]]: pe("1" + D, D.toUpperCase())}}}
-    : {date: d0, month: d0.slice(0, 7), g: 2, u: {D5A: {"0800": pe("admin", "B")}}};
-  const who = process.env.PROBE === "s" ? "1" + D : "admin";
-  const wdb = env.authenticatedContext("u-" + who, {email: who + DOM}).firestore();
-  try { await setDoc(doc(wdb, "sheets", d0 + "_" + data.g), data); console.log("probe write ok"); }
-  catch (e) { console.log("probe write refused: " + String(e.message).replace(/\s+/g, " ").slice(0, 300)); }
   const host = process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080";
-  const cov = await (await fetch(`http://${host}/emulator/v1/projects/demo-${P}:ruleCoverage`)).json();
-  const byLine = {}; let total = 0;
-  for (const r of cov.report || []) { const n = (r.values || []).reduce((a, x) => a + (x.count || 0), 0); byLine[r.sourcePosition.line] = (byLine[r.sourcePosition.line] || 0) + n; total += n; }
-  const lines = rules.split("\n");
-  console.log("total evaluations:", total);
-  for (const [l, n] of Object.entries(byLine).sort((a, b) => b[1] - a[1]).slice(0, 30)) console.log(String(n).padStart(5), "L" + l, (lines[l - 1] || "").trim().slice(0, 90));
-  for (const r of cov.report || []) { const j = JSON.stringify(r.values); if (/rror|false/.test(j)) console.log("L" + r.sourcePosition.line + ":" + r.sourcePosition.column, j.slice(0, 160)); }
+  const v = Object.fromEntries(Array.from({length: 25}, (_, i) => [String(i + 1), i % 4 ? i + 0.5 : null]));
+  const pe = (who, s) => ({s, st: "run", v, by: who, at: serverTimestamp(), f: serverTimestamp()});
+  const sl = slotsAt(m), d0 = dayOf(m), M0 = d0.slice(0, 7);
+  const cut = (src, fn, body) => src.replace(new RegExp("(function " + fn + "\\([^)]*\\) \\{)[\\s\\S]*?\\n    \\}"), "$1\n      return " + body + ";\n    }");
+  const variants = {
+    current: rules,
+    noNums: cut(rules, "sheetNums", "v is map"),
+    noEntries: cut(rules, "sheetEntriesOk", "true"),
+  };
+  const ADM = ["0800", "1200", "1600", "2000", "0100", "0500"];
+  let n = 0;
+  for (const [name, src] of Object.entries(variants)) {
+    const r = await fetch(`http://${host}/emulator/v1/projects/demo-${P}:securityRules`, {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({rules: {files: [{name: "firestore.rules", content: src}]}})});
+    if (!r.ok) { console.log(name, "rules refused", await r.text()); continue; }
+    const res = [];
+    for (const k of [1, 2, 3, 6]) {
+      const db = env.authenticatedContext("u-admin", {email: "admin" + DOM}).firestore();
+      const u = {D5A: Object.fromEntries(ADM.slice(0, k).map(x => [x, pe("admin", "B")]))};
+      try { await setDoc(doc(db, "sheets", "2030-01-0" + (++n % 9 + 1) + "_2"), {date: "2030-01-01", month: "2030-01", g: 2, u}); res.push("admin" + k + ":ok"); } catch (e) { res.push("admin" + k + ":NO"); }
+    }
+    for (const k of [1, 2, 4]) {
+      const db = env.authenticatedContext("u-s", {email: "1" + D + DOM}).firestore();
+      const units = k === 4 ? ["D1A", "D1B"] : ["D1A"], slots = k === 1 ? sl.slice(0, 1) : sl;
+      const u = Object.fromEntries(units.map(x => [x, Object.fromEntries(slots.map(y => [y, pe("1" + D, D.toUpperCase())]))]));
+      await env.withSecurityRulesDisabled(async c => { await deleteDoc(doc(c.firestore(), "sheets", d0 + "_0")); });
+      try { await setDoc(doc(db, "sheets", d0 + "_0"), {date: d0, month: M0, g: 0, u}); res.push("shift" + (units.length * slots.length) + ":ok"); } catch (e) { res.push("shift" + (units.length * slots.length) + ":NO"); }
+    }
+    console.log(name.padEnd(10), res.join(" "));
+  }
   await env.cleanup(); process.exit(0);
 }
 let real = {sheets: {}, night: {}, config: {}};
