@@ -68,26 +68,35 @@ if (process.env.PROBE) {
     valuesList: cut(rules, "sheetNums", "v is map && v.keys().hasOnly(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25']) && sheetVals(v.values())").replace("    function sheetNums(v) {", "    function sheetVals(x) {\n      return (x.size() < 1 || x[0] is number || x[0] == null) && (x.size() < 2 || x[1] is number || x[1] == null) && (x.size() < 3 || x[2] is number || x[2] == null) && (x.size() < 4 || x[3] is number || x[3] == null) && (x.size() < 5 || x[4] is number || x[4] == null) && (x.size() < 6 || x[5] is number || x[5] == null) && (x.size() < 7 || x[6] is number || x[6] == null) && (x.size() < 8 || x[7] is number || x[7] == null) && (x.size() < 9 || x[8] is number || x[8] == null) && (x.size() < 10 || x[9] is number || x[9] == null) && (x.size() < 11 || x[10] is number || x[10] == null) && (x.size() < 12 || x[11] is number || x[11] == null) && (x.size() < 13 || x[12] is number || x[12] == null) && (x.size() < 14 || x[13] is number || x[13] == null) && (x.size() < 15 || x[14] is number || x[14] == null) && (x.size() < 16 || x[15] is number || x[15] == null) && (x.size() < 17 || x[16] is number || x[16] == null) && (x.size() < 18 || x[17] is number || x[17] == null) && (x.size() < 19 || x[18] is number || x[18] == null) && (x.size() < 20 || x[19] is number || x[19] == null) && (x.size() < 21 || x[20] is number || x[20] == null) && (x.size() < 22 || x[21] is number || x[21] == null) && (x.size() < 23 || x[22] is number || x[22] == null) && (x.size() < 24 || x[23] is number || x[23] == null) && (x.size() < 25 || x[24] is number || x[24] == null);\n    }\n    function sheetNums(v) {"),
     noEntries: cut(rules, "sheetEntriesOk", "true"),
   };
-  const ADM = ["0800", "1200", "1600", "2000", "0100", "0500"];
+  // padding: N extra "true &&" in front of the sheets create/update rules; the largest N that still passes
+  // tells how much of the 1000 the write itself uses
+  const pad = (src, N) => src.replace("    match /sheets/{id} {", "    function pad() {\n      return " + Array(N + 1).fill("true").join(" && ") + ";\n    }\n    match /sheets/{id} {")
+    .replace("allow create: if sheetValid(id, {})", "allow create: if pad() && sheetValid(id, {})")
+    .replace("allow update: if sheetValid(id, resource.data", "allow update: if pad() && sheetValid(id, resource.data");
+  const put = src => fetch(`http://${host}/emulator/v1/projects/demo-${P}:securityRules`, {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({rules: {files: [{name: "firestore.rules", content: src}]}})});
   let n = 0;
+  async function tryWrite(kind, k){
+    if (kind === "admin") {
+      const db = env.authenticatedContext("u-admin", {email: "admin" + DOM}).firestore(), dd = "2030-02-" + String(++n % 28 + 1).padStart(2, "0");
+      await env.withSecurityRulesDisabled(async c => { await deleteDoc(doc(c.firestore(), "sheets", dd + "_2")); });
+      const u = {D5A: Object.fromEntries(["0800", "1200", "1600", "2000", "0100", "0500"].slice(0, k).map(x => [x, pe("admin", "B")]))};
+      try { await setDoc(doc(db, "sheets", dd + "_2"), {date: dd, month: "2030-02", g: 2, u}); return true; } catch (e) { return false; }
+    }
+    const db = env.authenticatedContext("u-s", {email: "1" + D + DOM}).firestore();
+    await env.withSecurityRulesDisabled(async c => { await deleteDoc(doc(c.firestore(), "sheets", d0 + "_0")); });
+    const u = {D1A: Object.fromEntries(sl.slice(0, k).map(y => [y, pe("1" + D, D.toUpperCase())]))};
+    try { await setDoc(doc(db, "sheets", d0 + "_0"), {date: d0, month: M0, g: 0, u}); return true; } catch (e) { return false; }
+  }
   for (const [name, src] of Object.entries(variants)) {
-    const r = await fetch(`http://${host}/emulator/v1/projects/demo-${P}:securityRules`, {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({rules: {files: [{name: "firestore.rules", content: src}]}})});
-    if (!r.ok) { console.log(name, "rules refused", await r.text()); continue; }
-    const res = [];
-    for (const k of [1, 2, 3, 6]) {
-      const db = env.authenticatedContext("u-admin", {email: "admin" + DOM}).firestore();
-      const u = {D5A: Object.fromEntries(ADM.slice(0, k).map(x => [x, pe("admin", "B")]))};
-      const dd = "2030-01-" + String(++n).padStart(2, "0");
-      try { await setDoc(doc(db, "sheets", dd + "_2"), {date: dd, month: "2030-01", g: 2, u}); res.push("admin" + k + ":ok"); } catch (e) { res.push("admin" + k + ":NO"); }
+    const out = [];
+    for (const [kind, k] of [["shift", 1], ["admin", 1], ["admin", 2]]) {
+      let lo = -1, hi = 1000;                     // lo passes (-1: not even with 0), hi fails
+      await put(pad(src, 0)); if (!(await tryWrite(kind, k))) { out.push(kind + k + ":fails"); continue; }
+      lo = 0;
+      while (hi - lo > 8) { const mid = (lo + hi) >> 1; await put(pad(src, mid)); if (await tryWrite(kind, k)) lo = mid; else hi = mid; }
+      out.push(kind + k + ":spare " + lo);
     }
-    for (const k of [1, 2, 4]) {
-      const db = env.authenticatedContext("u-s", {email: "1" + D + DOM}).firestore();
-      const units = k === 4 ? ["D1A", "D1B"] : ["D1A"], slots = k === 1 ? sl.slice(0, 1) : sl;
-      const u = Object.fromEntries(units.map(x => [x, Object.fromEntries(slots.map(y => [y, pe("1" + D, D.toUpperCase())]))]));
-      await env.withSecurityRulesDisabled(async c => { await deleteDoc(doc(c.firestore(), "sheets", d0 + "_0")); });
-      try { await setDoc(doc(db, "sheets", d0 + "_0"), {date: d0, month: M0, g: 0, u}); res.push("shift" + (units.length * slots.length) + ":ok"); } catch (e) { res.push("shift" + (units.length * slots.length) + ":NO"); }
-    }
-    console.log(name.padEnd(10), res.join(" "));
+    console.log("PROBE", name.padEnd(11), out.join("  "));
   }
   await env.cleanup(); process.exit(0);
 }
