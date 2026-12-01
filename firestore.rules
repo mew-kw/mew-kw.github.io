@@ -74,17 +74,22 @@ service cloud.firestore {
     }
     // الشفت يغير ورقة اليوم بس، وبس قراءات فترة دوامه
     // before: القراءات قبل التعديل ({} لما الورقة جديدة)
+    // المقطرات اللي تغيرت: أوقاتها اللي تغيرت لازم تكون من أوقات الفترة المفتوحة (sl)
+    // (المقطرات نفسها لازم تكون من الورقة: sheetValid يتأكد)
+    function slotsIn(a, b, ch, u, sl) {
+      return !(u in ch) || a.get(u, {}).diff(b.get(u, {})).affectedKeys().hasOnly(sl);
+    }
+    function sheetSlotsOk(a, b, g, sl) {
+      let ch = a.diff(b).affectedKeys();
+      return g == 0 ? slotsIn(a, b, ch, 'D1A', sl) && slotsIn(a, b, ch, 'D1B', sl) && slotsIn(a, b, ch, 'D2A', sl) && slotsIn(a, b, ch, 'D2B', sl)
+        : g == 1 ? slotsIn(a, b, ch, 'D3A', sl) && slotsIn(a, b, ch, 'D3B', sl) && slotsIn(a, b, ch, 'D4A', sl) && slotsIn(a, b, ch, 'D4B', sl)
+        : g == 2 ? slotsIn(a, b, ch, 'D5A', sl) && slotsIn(a, b, ch, 'D5B', sl) && slotsIn(a, b, ch, 'D6A', sl) && slotsIn(a, b, ch, 'D6B', sl)
+        : slotsIn(a, b, ch, 'D7A', sl) && slotsIn(a, b, ch, 'D7B', sl) && slotsIn(a, b, ch, 'D8A', sl) && slotsIn(a, b, ch, 'D8B', sl);
+    }
     function sheetOk(m, before) {
-      let units = unitsOf(request.resource.data.g);
-      let slots = slotsAt(m);
-      let after = request.resource.data.get('u', {});
       return onDuty(m)
         && request.resource.data.date.matches(dayRe(m))
-        && after.diff(before).affectedKeys().hasOnly(units)
-        && after.get(units[0], {}).diff(before.get(units[0], {})).affectedKeys().hasOnly(slots)
-        && after.get(units[1], {}).diff(before.get(units[1], {})).affectedKeys().hasOnly(slots)
-        && after.get(units[2], {}).diff(before.get(units[2], {})).affectedKeys().hasOnly(slots)
-        && after.get(units[3], {}).diff(before.get(units[3], {})).affectedKeys().hasOnly(slots);
+        && sheetSlotsOk(request.resource.data.get('u', {}), before, request.resource.data.g, slotsAt(m));
     }
     // الدقيقة الحين. وفيه 10 دقايق بعد نهاية الدوام بس عشان القراءة اللي انحفظت آخر لحظة أو بدون نت توصل.
     function nowMin() {
@@ -141,35 +146,35 @@ service cloud.firestore {
         && nightNums(e.v);
     }
     // مقطرة وحدة بالورقة: الأوقات اللي تغيرت بس
+    function slotIf(a, b, ch, k) {
+      return !(k in ch) || a.get(k, null) == null || sheetEntryOk(a[k], b.get(k, {}));
+    }
     function unitOk(a, b) {
       let ch = a.diff(b).affectedKeys();
       return ch.hasOnly(['0800', '1200', '1600', '2000', '0100', '0500'])
-        && (!('0800' in ch) || a.get('0800', null) == null || sheetEntryOk(a['0800'], b.get('0800', {})))
-        && (!('1200' in ch) || a.get('1200', null) == null || sheetEntryOk(a['1200'], b.get('1200', {})))
-        && (!('1600' in ch) || a.get('1600', null) == null || sheetEntryOk(a['1600'], b.get('1600', {})))
-        && (!('2000' in ch) || a.get('2000', null) == null || sheetEntryOk(a['2000'], b.get('2000', {})))
-        && (!('0100' in ch) || a.get('0100', null) == null || sheetEntryOk(a['0100'], b.get('0100', {})))
-        && (!('0500' in ch) || a.get('0500', null) == null || sheetEntryOk(a['0500'], b.get('0500', {})));
+        && slotIf(a, b, ch, '0800') && slotIf(a, b, ch, '1200') && slotIf(a, b, ch, '1600')
+        && slotIf(a, b, ch, '2000') && slotIf(a, b, ch, '0100') && slotIf(a, b, ch, '0500');
     }
-    function sheetEntriesOk(after, before, g) {
-      let u = unitsOf(g);
-      let ch = after.diff(before).affectedKeys();
-      return (!(u[0] in ch) || unitOk(after.get(u[0], {}), before.get(u[0], {})))
-        && (!(u[1] in ch) || unitOk(after.get(u[1], {}), before.get(u[1], {})))
-        && (!(u[2] in ch) || unitOk(after.get(u[2], {}), before.get(u[2], {})))
-        && (!(u[3] in ch) || unitOk(after.get(u[3], {}), before.get(u[3], {})));
+    function unitIf(a, b, ch, u) {
+      return !(u in ch) || unitOk(a.get(u, {}), b.get(u, {}));
+    }
+    function sheetEntriesOk(a, b, g) {
+      let ch = a.diff(b).affectedKeys();
+      return g == 0 ? unitIf(a, b, ch, 'D1A') && unitIf(a, b, ch, 'D1B') && unitIf(a, b, ch, 'D2A') && unitIf(a, b, ch, 'D2B')
+        : g == 1 ? unitIf(a, b, ch, 'D3A') && unitIf(a, b, ch, 'D3B') && unitIf(a, b, ch, 'D4A') && unitIf(a, b, ch, 'D4B')
+        : g == 2 ? unitIf(a, b, ch, 'D5A') && unitIf(a, b, ch, 'D5B') && unitIf(a, b, ch, 'D6A') && unitIf(a, b, ch, 'D6B')
+        : unitIf(a, b, ch, 'D7A') && unitIf(a, b, ch, 'D7B') && unitIf(a, b, ch, 'D8A') && unitIf(a, b, ch, 'D8B');
+    }
+    function nUnitIf(a, b, ch, u) {
+      return !(u in ch) || a.get(u, null) == null || nightEntryOk(a[u], b.get(u, {}));
     }
     function nightEntriesOk(a, b, n) {
-      let u = dcrUnits(n);
       let ch = a.diff(b).affectedKeys();
-      return (!(u[0] in ch) || a.get(u[0], null) == null || nightEntryOk(a[u[0]], b.get(u[0], {})))
-        && (!(u[1] in ch) || a.get(u[1], null) == null || nightEntryOk(a[u[1]], b.get(u[1], {})))
-        && (!(u[2] in ch) || a.get(u[2], null) == null || nightEntryOk(a[u[2]], b.get(u[2], {})))
-        && (!(u[3] in ch) || a.get(u[3], null) == null || nightEntryOk(a[u[3]], b.get(u[3], {})))
-        && (!(u[4] in ch) || a.get(u[4], null) == null || nightEntryOk(a[u[4]], b.get(u[4], {})))
-        && (!(u[5] in ch) || a.get(u[5], null) == null || nightEntryOk(a[u[5]], b.get(u[5], {})))
-        && (!(u[6] in ch) || a.get(u[6], null) == null || nightEntryOk(a[u[6]], b.get(u[6], {})))
-        && (!(u[7] in ch) || a.get(u[7], null) == null || nightEntryOk(a[u[7]], b.get(u[7], {})));
+      return n == 1
+        ? (nUnitIf(a, b, ch, 'D1A') && nUnitIf(a, b, ch, 'D1B') && nUnitIf(a, b, ch, 'D2A') && nUnitIf(a, b, ch, 'D2B')
+          && nUnitIf(a, b, ch, 'D3A') && nUnitIf(a, b, ch, 'D3B') && nUnitIf(a, b, ch, 'D4A') && nUnitIf(a, b, ch, 'D4B'))
+        : (nUnitIf(a, b, ch, 'D5A') && nUnitIf(a, b, ch, 'D5B') && nUnitIf(a, b, ch, 'D6A') && nUnitIf(a, b, ch, 'D6B')
+          && nUnitIf(a, b, ch, 'D7A') && nUnitIf(a, b, ch, 'D7B') && nUnitIf(a, b, ch, 'D8A') && nUnitIf(a, b, ch, 'D8B'));
     }
 
     // ورقة القراءات: مستند لكل تاريخ ولكل ورقة (4 مقطرات)، اسمه مثل 2026-11-11_1
