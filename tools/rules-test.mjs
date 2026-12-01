@@ -5,7 +5,7 @@
 import {execSync} from "node:child_process";
 import fs from "node:fs";
 import {initializeTestEnvironment, assertSucceeds, assertFails} from "@firebase/rules-unit-testing";
-import {doc, getDoc, setDoc, getDocs, deleteDoc, collection, query, where, serverTimestamp, Timestamp, deleteField} from "firebase/firestore";
+import {setLogLevel, doc, getDoc, setDoc, getDocs, deleteDoc, collection, query, where, serverTimestamp, Timestamp, deleteField} from "firebase/firestore";
 
 const P = "dcr-log", DOM = "@dcr-log.example";
 let rules = fs.readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
@@ -58,6 +58,7 @@ const D = dutyAt(m), X = ["a","b","c","d","f"].find(x => x !== D && x !== dutyAt
 const date = dayOf(m), month = date.slice(0, 7), slots = slotsAt(m), pn = Math.floor(m / 480);
 console.log(`now: duty ${D.toUpperCase()}, sheet ${date}, open times [${slots}], period no ${pn}`);
 
+setLogLevel("silent");
 const env = await initializeTestEnvironment({projectId: "demo-" + P, firestore: {rules}});
 // cost probe: for rule variants, how many readings one write can carry before Firestore's 1000-expression limit
 if (process.env.PROBE) {
@@ -107,9 +108,15 @@ if (process.env.PROBE) {
         await setDoc(doc(db, "sheets", id), {date: dF, month: dF.slice(0, 7), g: 0, u: {D1A: Object.fromEntries(slF.slice(0, k).map(x => [x, e()]))}});
       }
       return "ok";
-    } catch (err) { return "NO"; }
+    } catch (err) { const msg = String(err && err.message || err); return /1000/.test(msg) ? "LIMIT" : / error /.test(msg) ? "ERR" : "NO"; }
   }
-  const V2 = {full: rules, noEntries: cut(rules, "sheetEntriesOk", "true")};
+  const V2 = {
+    full: rules,
+    noNums: rules.replace(/function sheetNums\(v, o\) \{[\s\S]*?\n    \}/, "function sheetNums(v, o) {\n      return true;\n    }"),
+    noEntryOk: cut(rules, "entryOk", "true"),
+    noShiftLetter: rules.replace(/\n        && \(isAdmin\(\) \|\| request\.auth\.token\.email\.matches\([^\n]*/, ""),
+    noEntries: cut(rules, "sheetEntriesOk", "true"),
+  };
   for (const [name, src] of Object.entries(V2)) {
     await put(fix(src)); let maxk = 0;
     for (const k of [1, 2, 3, 4, 5, 6]) { if (await tryWrite("admin", k)) maxk = k; else break; }
@@ -146,7 +153,7 @@ const ST = serverTimestamp;
 let pass = 0, fail = 0;
 async function t(name, ok, fn){
   try { await (ok ? assertSucceeds(fn()) : assertFails(fn())); pass++; console.log("  ok   " + name); }
-  catch (e) { fail++; console.log("  FAIL " + name + " — " + String(e && e.message || e).replace(/\s+/g, " ").slice(0, 600)); }
+  catch (e) { fail++; const msg = String(e && e.message || e); console.log("  FAIL " + name + (/1000/.test(msg) ? " [LIMIT]" : / error /.test(msg) ? " [ERROR " + (msg.match(/error at (L\d+:\d+)/) || [])[1] + "]" : " [refused]")); }
 }
 const mset = (db, c, id, data) => setDoc(doc(db, c, id), data, {merge: true});
 const e1 = (o = {}) => Object.assign({s: D.toUpperCase(), st: "run", v: {"1": 10.5, "2": null}, by: "1" + D, at: ST(), f: ST()}, o);
