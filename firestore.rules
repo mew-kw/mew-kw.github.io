@@ -131,6 +131,51 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ---------- Night Reading: مستند لكل تاريخ ولكل قسم، اسمه مثل 2026-11-22_1 ----------
+    // تنفتح للشفت اللي على الدوام بس داخل وقت النايت (config/main: nightFrom و nightTo بالدقايق من نص الليل،
+    // والافتراضي من 23:00 إلى 7:00)، لمقطرات قسمه، وعلى تاريخ ورقة دوامه. المشرف يعدلها أي وقت.
+    function nightOpen(m) {
+      let p = /databases/$(database)/documents/config/main;
+      let c = exists(p) ? get(p).data : {};
+      let f = c.get('nightFrom', 1380);
+      let t = c.get('nightTo', 420);
+      let x = (m % 1440 + 420) % 1440;
+      return f < t ? (x >= f && x < t) : (f > t && (x >= f || x < t));
+    }
+    function dcrUnits(n) {
+      return n == 1 ? ['D1A', 'D1B', 'D2A', 'D2B', 'D3A', 'D3B', 'D4A', 'D4B']
+                    : ['D5A', 'D5B', 'D6A', 'D6B', 'D7A', 'D7B', 'D8A', 'D8B'];
+    }
+    function nightOk(m, before) {
+      let d = request.resource.data;
+      return onDuty(m)
+        && nightOpen(m)
+        && d.date.matches(dayRe(m))
+        && d.get('u', {}).diff(before).affectedKeys().hasOnly(dcrUnits(d.dcr));
+    }
+    function nightValid(id) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['date', 'month', 'dcr', 'u', 'swi'])
+        && d.dcr in [1, 2]
+        && d.date is string
+        && d.month is string
+        && id == d.date + '_' + string(d.dcr)
+        && (isAdmin() || (isDcr1() && d.dcr == 1) || (isDcr2() && d.dcr == 2));
+    }
+    match /night/{id} {
+      allow read: if known();
+      allow create: if nightValid(id)
+        && (isAdmin() || nightOk(nowMin(), {}) || nightOk(nowMin() - 10, {}));
+      allow update: if nightValid(id)
+        && (isAdmin() || nightOk(nowMin(), resource.data.get('u', {})) || nightOk(nowMin() - 10, resource.data.get('u', {})));
+      allow delete: if isAdmin();
+    }
+
+    // قراءات المشرف (Ti-101 … FI-612): المشرف بس يشوفها ويكتبها
+    match /sup/{id} {
+      allow read, write: if isAdmin();
+    }
+
     // إعدادات البرنامج: الكل يقراها، والمشرف بس يغيرها
     match /config/{id} {
       allow read: if known();

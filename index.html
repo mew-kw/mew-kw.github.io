@@ -228,6 +228,40 @@ body[data-role="shift"] .pick{grid-template-columns:1fr 1fr}
 .matrix td.mine,.sheet td.mine,.sheet thead th.mine{background:var(--ok-soft)}
 body[data-role="shift"] .dcrs{grid-template-columns:1fr}
 .key{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--ok-soft);border:1px solid var(--ok);vertical-align:-1px;margin-inline-end:4px}
+/* Night Reading */
+.nstate{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--paper);font-size:.9375rem}
+.nstate[data-open="1"]{border-color:var(--ok);background:var(--ok-soft)}
+.nstate[data-open="0"]{border-color:var(--warn);background:var(--warn-soft)}
+.nwin{display:flex;align-items:flex-end;gap:8px 12px;flex-wrap:wrap}
+.nwin .txt{width:120px;font-family:var(--font-num);direction:ltr;text-align:center}
+.nrows{display:grid;grid-template-columns:1fr;column-gap:32px}
+.nrow{display:grid;grid-template-columns:minmax(0,1fr) 112px;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.nrow label{display:flex;flex-direction:column;line-height:1.25;font-size:.9375rem;min-width:0;overflow-wrap:anywhere}
+.nrow .u{font-family:var(--font-num);font-size:.75rem;color:var(--muted)}
+.nrow.bad .num-in{border-color:var(--bad);background:var(--bad-soft)}
+form.ro .num-in{background:transparent;border-style:dashed}
+.calc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.calc div{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);min-width:0}
+.calc span{font-size:.75rem;color:var(--muted);line-height:1.25}
+.calc b{font-family:var(--font-num);font-size:1.0625rem;font-weight:600;font-variant-numeric:tabular-nums;direction:ltr;text-align:right}
+.nsum td.tot,.nsum th.tot{font-weight:600;background:var(--paper)}
+.nsum tr.dcr2>*{border-top:2px solid var(--ink)}
+.nsum .uh{font-weight:600;background:var(--paper)}
+/* supervisor readings */
+.supgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.supc{border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:4px;background:var(--paper);min-width:0}
+.supc h3{margin:0 0 4px;font-family:var(--font-num);font-size:1rem}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) 84px 36px;align-items:center;gap:6px}
+.srow label{font-family:var(--font-num);font-size:.875rem}
+.srow .num-in{width:84px;height:38px;background:var(--surface)}
+.flag{width:36px;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--surface);display:inline-grid;place-items:center;padding:0}
+.flag i{width:12px;height:12px;border-radius:50%;border:2px solid var(--line)}
+.flag[aria-pressed="true"]{border-color:var(--bad);background:var(--bad-soft)} .flag[aria-pressed="true"] i{background:#E0322B;border-color:#E0322B}
+.srow.red .num-in{border-color:var(--bad);color:var(--bad);font-weight:600}
+@media (max-width:980px){ .supgrid{grid-template-columns:1fr 1fr} .calc{grid-template-columns:repeat(3,minmax(0,1fr))} }
+@media (min-width:980px){ .nrows{grid-template-columns:1fr 1fr} }
+@media (max-width:760px){ .tabs button{min-width:0;padding:0 6px;font-size:.875rem} .calc{grid-template-columns:1fr 1fr} }
+@media (max-width:420px){ .supgrid{grid-template-columns:1fr} }
 </style>
 </head>
 <body>
@@ -294,7 +328,9 @@ body[data-role="shift"] .dcrs{grid-template-columns:1fr}
       <div class="ctx" id="ctxline" hidden><span class="ctx-l">ورقة</span><span class="ctx-d" id="ctx-date" dir="ltr"></span><span class="ctx-w" id="ctx-day"></span></div>
       <div class="tabs" role="tablist" aria-label="الشاشات">
         <button type="button" role="tab" id="tab-entry" aria-controls="view-entry" aria-selected="true">تسجيل</button>
+        <button type="button" role="tab" id="tab-night" aria-controls="view-night" aria-selected="false" dir="ltr">Night Reading</button>
         <button type="button" role="tab" id="tab-review" aria-controls="view-review" aria-selected="false">الداشبورد</button>
+        <button type="button" role="tab" id="tab-sup" aria-controls="view-sup" aria-selected="false" hidden>قراءات المشرف</button>
       </div>
     </div>
 
@@ -317,7 +353,6 @@ body[data-role="shift"] .dcrs{grid-template-columns:1fr}
             <h2><span id="fh-unit" dir="ltr">D1A</span> <span class="at">الساعة</span> <span id="fh-slot" dir="ltr">8:00</span></h2>
             <p class="meta" id="fmeta"></p>
           </div>
-          <div class="field"><span class="lab" id="lab-st">حالة المقطرة</span><div class="seg sm" id="seg-status" role="group" aria-labelledby="lab-st"></div></div>
         </div>
         <div class="swt" dir="ltr">
           <label for="swt">Sea Water Temperature</label>
@@ -333,6 +368,57 @@ body[data-role="shift"] .dcrs{grid-template-columns:1fr}
           <p class="fmsg note" id="fmsg" role="status">الحفظ تلقائي</p>
         </div>
       </form>
+    </section>
+
+    <section class="view" id="view-night" role="tabpanel" aria-labelledby="tab-night" hidden>
+      <div class="card">
+        <div class="cardhead"><h2 dir="ltr">Night Reading</h2><span class="count" id="n-count" dir="ltr"></span></div>
+        <p class="nstate" id="n-state"></p>
+        <div class="nwin" id="n-win" hidden>
+          <div class="field"><label class="lab" for="n-from">تنفتح للشفتات من الساعة</label><input class="txt" id="n-from" type="time" step="60"></div>
+          <div class="field"><label class="lab" for="n-to">إلى الساعة</label><input class="txt" id="n-to" type="time" step="60"></div>
+          <button type="button" class="ghost" id="n-winsave">حفظ الوقت</button>
+          <span class="fmsg" id="n-winmsg" role="status"></span>
+        </div>
+        <div class="dcrs" id="n-units" dir="ltr"></div>
+        <div class="swt" dir="ltr">
+          <label for="n-swi">S.W Inlet Temp (00:00 hrs)</label>
+          <span class="swtg">station</span>
+          <input class="num-in" id="n-swi" type="text" inputmode="decimal" autocomplete="off">
+          <span class="u">°C</span>
+        </div>
+      </div>
+      <form class="card" id="n-form" novalidate>
+        <div class="formhead">
+          <div>
+            <h2><span id="n-unit" dir="ltr">D1A</span> <span class="at" dir="ltr">Night Reading</span></h2>
+            <p class="meta" id="n-meta"></p>
+          </div>
+        </div>
+        <p class="hint">المقطرة الواقفة طول اليوم تنترك فاضية. الحسابات تطلع تحت لحالها.</p>
+        <div class="nrows" id="n-rows" dir="ltr"></div>
+        <div class="calc" id="n-calc" dir="ltr"></div>
+        <div class="actions">
+          <button type="submit" class="primary" id="n-next">المقطرة التالية</button>
+          <p class="fmsg note" id="n-msg" role="status">الحفظ تلقائي</p>
+        </div>
+      </form>
+      <div class="card">
+        <div class="cardhead"><h2>الإجمالي</h2><p class="hint" dir="ltr">Gross Water (MIG) = Production (A) × 0.00022</p></div>
+        <div class="scroller"><table class="nsum" id="n-sum"></table></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-sup" role="tabpanel" aria-labelledby="tab-sup" hidden>
+      <div class="card">
+        <div class="cardhead"><h2>قراءات المشرف <span dir="ltr" id="sup-name">DCR 1</span></h2><div class="seg sm num" id="seg-supdcr" dir="ltr" role="group" aria-label="القسم"></div></div>
+        <p class="hint">للمشرف بس، ما تبين للشفتات. اضغط الدائرة جنب الرقم تحطه أحمر 🔴.</p>
+        <div class="supgrid" id="sup-grid" dir="ltr"></div>
+        <div class="exports">
+          <button type="button" class="ghost" id="sup-copy">نسخ كنص</button>
+          <span class="fmsg note" id="sup-msg" role="status">الحفظ تلقائي</span>
+        </div>
+      </div>
     </section>
 
     <section class="view" id="view-review" role="tabpanel" aria-labelledby="tab-review" hidden>
@@ -357,6 +443,8 @@ body[data-role="shift"] .dcrs{grid-template-columns:1fr}
           <button type="button" class="ghost" id="x-day" hidden>تنزيل Excel لهاليوم</button>
           <button type="button" class="ghost" id="x-month" hidden>تنزيل Excel للشهر كله</button>
           <button type="button" class="ghost" id="x-copy">نسخ الورقة</button>
+          <button type="button" class="ghost" id="x-dist" dir="ltr" hidden>Distiller sheet</button>
+          <button type="button" class="ghost" id="x-backup" hidden>نسخة احتياطية</button>
           <span class="fmsg" id="xmsg" role="status"></span>
         </div>
       </div>
@@ -371,6 +459,7 @@ body[data-role="shift"] .dcrs{grid-template-columns:1fr}
 
 <script src="config.js"></script>
 <script type="module">
+import {NIGHT_FIELDS, nightCalc, nightTotal, cleanNight, buildDistillerSheet, sheetFileName} from "./distiller.js";
 /* ---------- the sheet ---------- */
 // [Sl.#, description, unit, fixed decimals]
 const ITEMS = [
@@ -452,7 +541,9 @@ const DOMAIN = String(CFG.accountDomain || "dcr-log.example").toLowerCase();
 const SDK = "https://www.gstatic.com/firebasejs/12.0.0/";
 const S = {
   view:"entry", date:"", shift:null, slot:"0800", unit:"D1A", group:0, role:null, dcr:1, acc:"A", accDcr:1, loginMsg:"", fatal:"", ended:false,
-  cfg:{exported:""}, monthly:"", pw:{acc:"A", dcr:1},
+  cfg:{exported:"", nightFrom:null, nightTo:null}, monthly:"", pw:{acc:"A", dcr:1},
+  night:{docs:{}, loaded:false, unit:"D1A", dirty:false, swiDirty:false, saving:false, rev:0, key:"", filledFor:""},
+  sup:{docs:{}, dcr:1},
   ctx:{cur:"", period:"", date:""},
   docs:{}, stamps:{}, loaded:false, stale:false, failed:"", week:{key:"", by:{}},
   form:{dirty:false, swtDirty:false, saving:false, st:"run", rev:0, key:"", filledFor:""}
@@ -519,7 +610,9 @@ function defaultSlot(period, c){
 }
 // last month whose Excel file the admin has taken
 function cleanCfg(x){
-  return {exported: x && typeof x.exported === "string" && /^\d{4}-\d{2}$/.test(x.exported) ? x.exported : ""};
+  const mn = k => x && Number.isInteger(x[k]) && x[k] >= 0 && x[k] < 1440 ? x[k] : null;
+  return {exported: x && typeof x.exported === "string" && /^\d{4}-\d{2}$/.test(x.exported) ? x.exported : "",
+          nightFrom: mn("nightFrom"), nightTo: mn("nightTo")};
 }
 const hm = ms => { const d = new Date(ms); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
 const hms = ms => hm(ms) + ":" + pad(new Date(ms).getSeconds());
@@ -597,10 +690,8 @@ function renderSegs(){
   seg("seg-slot", per.slots.map(s => ({k:s, t:SLOT_LABEL[s]})), S.slot, "slot");
   $("nighthint").hidden = per.k !== "n";
 }
-function renderStatus(){
-  seg("seg-status", STATUS.map(s => ({k:s.k, t:s.ar})), S.form.st, "st");
-  $("form").classList.toggle("idle", S.form.st !== "run");
-}
+// The distiller status (S/B, A/M, N/A) is no longer chosen on the form; older readings that have one still show it.
+function renderStatus(){ $("form").classList.remove("idle"); }
 function renderUnits(){
   let done = 0;
   const block = (name, groups) => `<div class="dcr"><span class="dcr-name" dir="ltr">${name}</span>` + groups.map(g =>
@@ -616,8 +707,8 @@ function renderUnits(){
 }
 // the distillers of the DCR the selected one is in
 const blockOf = unit => DCR_UNITS[groupOf(unit) < 2 ? 0 : 1];
-// every other distiller of this DCR already has its reading for this time
-const isLastUnit = () => blockOf(S.unit).every(u => u === S.unit || entryOf(u, S.slot));
+// the last distiller of this DCR (D4B or D8B): its button is "حفظ"
+const isLastUnit = () => { const b = blockOf(S.unit); return b[b.length - 1] === S.unit; };
 function prevSlot(slot){ const i = SLOTS.indexOf(slot); return i > 0 ? SLOTS[i-1] : null; }
 function renderPrev(){
   const ps = prevSlot(S.slot); const pe = ps ? entryOf(S.unit, ps) : null;
@@ -728,7 +819,7 @@ function renderSheet(){
     (anyIdle ? foot("Status", e => e ? STATUS_EN[e.st] : "") : "") + `</tfoot>`;
   $("sheet").innerHTML = h;
 }
-function renderReview(){ renderTiles(); renderMatrix(); renderSheet(); renderWeek(); renderRota(); }
+function renderReview(){ renderTiles(); renderMatrix(); renderSheet(); renderWeek(); renderRota(); if (S.role === "admin") renderDistBtn(); }
 
 /* ---------- Excel (.xlsx written here, no outside library) ---------- */
 const colName = i => { let s = ""; i++; while (i > 0) { const r = (i - 1) % 26; s = String.fromCharCode(65 + r) + s; i = Math.floor((i - 1) / 26); } return s; };
@@ -929,10 +1020,11 @@ function renderNotice(){
 function fatal(t){ S.fatal = t; $("loading").hidden = true; renderNotice(); }
 
 /* ---------- data ---------- */
-let unsub = null, unsubCfg = null, unsubSt = null, staleT = 0;
+let unsub = null, unsubCfg = null, unsubSt = null, unsubN = null, unsubSup = null, staleT = 0;
 function stopData(){
-  for (const u of [unsub, unsubCfg, unsubSt]) { if (u) { try { u(); } catch (e) {} } }
-  unsub = null; unsubCfg = null; unsubSt = null; clearTimeout(staleT); staleT = 0;
+  for (const u of [unsub, unsubCfg, unsubSt, unsubN, unsubSup]) { if (u) { try { u(); } catch (e) {} } }
+  unsub = null; unsubCfg = null; unsubSt = null; unsubN = null; unsubSup = null; clearTimeout(staleT); staleT = 0;
+  S.night.docs = {}; S.night.loaded = false; S.night.dirty = false; S.night.swiDirty = false; S.sup.docs = {};
   S.docs = {}; S.stamps = {}; S.loaded = false; S.stale = false; S.failed = ""; S.ended = false; S.week = {key:"", by:{}}; S.monthly = ""; monthlyFor = "";
 }
 // The times a shift pressed "حفظ" on its last distiller. Only the admin can read them.
@@ -957,7 +1049,7 @@ function subscribeStamps(){
 function subscribe(){
   if (unsub) { try { unsub(); } catch (e) {} unsub = null; }
   S.docs = {}; S.loaded = false; S.failed = "";
-  subscribeStamps();
+  subscribeStamps(); subscribeNight(); subscribeSup();
   onData();
   if (!db || !S.role || !S.date) return;
   const date = S.date;
@@ -977,6 +1069,7 @@ function subscribeCfg(){
   unsubCfg = FB.onSnapshot(FB.doc(db, "config", "main"), snap => {
     S.cfg = cleanCfg(snap.exists() ? snap.data() : null);
     if (S.role === "admin" && S.date) renderDate();
+    if (S.view === "night") renderNight();
     checkMonthly();
   }, () => {});
 }
@@ -1029,9 +1122,9 @@ async function doSave(){
   if (f.bad) { stat("في خانة قيمتها مو رقم. صحّحها عشان تنحفظ.", "bad"); return "invalid"; }
   if (!S.shift) { stat("اختر الشفت أول عشان تنحفظ القراءة.", "bad"); $("seg-shift").classList.add("need"); return "noshift"; }
   const data = {date, month:monthOf(date), g};
-  if (S.form.dirty && (f.filled || S.form.st !== "run")) {
+  if (S.form.dirty && f.filled) {
     // server time: "at" is the last change, "f" the first time this reading was written (kept by the merge)
-    const e = {s:S.shift, st:S.form.st, v:f.v, by: S.role === "admin" ? "admin" : S.dcr + S.shift.toLowerCase(), at:FB.serverTimestamp()};
+    const e = {s:S.shift, st:"run", v:f.v, by: S.role === "admin" ? "admin" : S.dcr + S.shift.toLowerCase(), at:FB.serverTimestamp()};
     if (!entryOf(unit, slot)) e.f = FB.serverTimestamp();
     data.u = {[unit]:{[slot]:e}};
   }
@@ -1077,9 +1170,9 @@ async function onNext(ev){
   ev.preventDefault();
   if (!db || !S.role || stamping || !(await leave())) return;
   const unit = S.unit, slot = S.slot, date = S.date, block = blockOf(unit), dcr = block === DCR_UNITS[0] ? 1 : 2, i = block.indexOf(unit);
-  const next = block.slice(i + 1).concat(block.slice(0, i)).find(u => !entryOf(u, slot));
+  // in order D1A → D4B (or D5A → D8B); a stopped distiller is simply passed with no reading
+  const next = block[i + 1];
   if (next) { await pickUnit(next, true); window.scrollTo({top: $("form").offsetTop - 70}); $("v1").focus({preventScroll:true}); return; }
-  if (!entryOf(unit, slot)) return stat("عبّ قراءة " + unit + " أو اختر حالتها قبل الحفظ.", "bad");
   const done = "انحفظت قراءات DCR " + dcr + " الساعة " + SLOT_LABEL[slot] + " ✓";
   if (S.role !== "shift") return stat(done, "good");
   if (!canEdit(unit, slot)) return stat("خلص وقت دوام شفتك، ما تقدر تحفظ.", "bad");
@@ -1125,7 +1218,7 @@ function autoShift(){ if (S.role === "admin" && S.date && SLOTS.includes(S.slot)
 async function pickDate(d, force){
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { renderDate(); return; }
   if (d === S.date) return;
-  if (!force && !(await leave())) { renderDate(); return; }
+  if (!force && (!(await leave()) || !(await nightLeave()))) { renderDate(); return; }
   S.date = d; S.form.dirty = false; S.form.swtDirty = false; stat(AUTO_NOTE, "note");
   autoShift(); renderDate(); renderSegs(); subscribe();
   if (S.view === "review") loadWeek();
@@ -1138,9 +1231,14 @@ function applyClock(force){
   if (d.shift !== S.shift) { endShift(); return; }
   const period = d.period, date = d.day;
   const moved = period !== S.ctx.period || date !== S.ctx.date;
-  const busy = S.form.dirty || S.form.swtDirty || S.form.saving;
+  const busy = S.form.dirty || S.form.swtDirty || S.form.saving || S.night.dirty || S.night.swiDirty || S.night.saving;
   if (moved && busy && !force) return;                    // let them finish what they are typing
   S.ctx = {cur:c.cur, period, date};
+  if (S.view === "night") {
+    if (S.date !== date) { S.date = date; S.form.dirty = false; S.form.swtDirty = false; renderDate(); subscribe(); }
+    else renderNight();
+    return;
+  }
   if (S.view !== "entry") { if (moved) renderReview(); return; }
   const slots = PERIODS.find(p => p.k === period).slots;
   let refill = moved;
@@ -1155,20 +1253,398 @@ async function endShift(){
   ending = true;
   try {
     if (S.form.dirty || S.form.swtDirty) await Promise.race([saveNow(), sleep(4000)]);   // the last typing is still stored
+    if (S.night.dirty || S.night.swiDirty) await Promise.race([nightSaveNow(), sleep(4000)]);
     if (S.stale) { S.ended = true; renderNotice(); return; }                          // offline: wait, so nothing waiting to upload is lost
     S.loginMsg = "خلص وقت دوام شفت " + S.shift + ". " + offDuty(S.shift, duty()).split(". ")[1];
     S.form.dirty = false; S.form.swtDirty = false;
     await FB.signOut(auth).catch(() => {});
   } finally { ending = false; }
 }
-function setView(v){
+const VIEWS = ["entry", "night", "review", "sup"];
+async function setView(v){
+  if (v === "sup" && S.role !== "admin") v = "review";
+  if (v !== S.view && S.view === "night" && !(await nightLeave())) return;
+  if (v !== S.view && S.view === "entry" && !(await leave())) return;
   S.view = v;
-  $("view-entry").hidden = v !== "entry"; $("view-review").hidden = v !== "review";
-  $("tab-entry").setAttribute("aria-selected", v === "entry"); $("tab-review").setAttribute("aria-selected", v === "review");
-  const fixed = S.role === "shift" && v === "entry";
+  for (const k of VIEWS) { $("view-" + k).hidden = v !== k; $("tab-" + k).setAttribute("aria-selected", v === k); }
+  const fixed = S.role === "shift" && (v === "entry" || v === "night");
   $("datebox").hidden = fixed; $("ctxline").hidden = !fixed;
   if (v === "review") { renderReview(); loadWeek(); }
+  else if (v === "night") { if (S.role === "shift") applyClock(true); renderNight(true); }
+  else if (v === "sup") renderSup(true);
   else if (S.role === "shift") applyClock(true);
+}
+
+/* ---------- Night Reading (once a day per distiller) ---------- */
+// Stored per DCR: night/<date>_<dcr> = {date, month, dcr, swi, u:{D1A:{v:{h, dp, …}, s, by, at, f}}}.
+// The shift on duty may fill it only inside the night window (set by the admin, 23:00–07:00 by default),
+// for its own DCR, on that night's sheet date. The admin can change it at any time.
+const dcrOf = unit => groupOf(unit) < 2 ? 1 : 2;
+const NIGHT_DEF = {from: 23 * 60, to: 7 * 60};
+const minTxt = m => pad(Math.floor(m / 60)) + ":" + pad(m % 60);
+function nightWin(){ return {from: S.cfg.nightFrom === null ? NIGHT_DEF.from : S.cfg.nightFrom, to: S.cfg.nightTo === null ? NIGHT_DEF.to : S.cfg.nightTo}; }
+function nightOpenNow(){
+  const w = nightWin(), x = clock().mins;
+  return w.from === w.to ? false : (w.from < w.to ? (x >= w.from && x < w.to) : (x >= w.from || x < w.to));
+}
+function canEditNight(unit){
+  if (S.role === "admin") return true;
+  if (S.role !== "shift" || !DCR_UNITS[S.dcr - 1].includes(unit)) return false;
+  const d = duty();
+  return d.shift === S.shift && d.day === S.date && nightOpenNow();
+}
+function nightEntry(unit){
+  const d = S.night.docs[dcrOf(unit)];
+  const u = d && d.u && typeof d.u === "object" ? d.u[unit] : null;
+  if (!u || typeof u !== "object") return null;
+  return {v: cleanNight(u.v), s: SHIFTS.includes(u.s) ? u.s : "", by: typeof u.by === "string" ? u.by : null, at: msOf(u.at), f: msOf(u.f)};
+}
+const nightFilled = e => !!e && NIGHT_FIELDS.some(f => isNum(e.v[f[0]]));
+function nightSwi(){
+  // one figure for the station: the shift sees its own DCR's entry; the admin the one of the distiller in front of him
+  const own = S.role === "shift" ? S.dcr : dcrOf(S.night.unit), other = own === 1 ? 2 : 1;
+  const get = k => { const d = S.night.docs[k]; return d && isNum(d.swi) ? d.swi : null; };
+  return {own: get(own), other: get(other), dcr: own};
+}
+function subscribeNight(){
+  if (unsubN) { try { unsubN(); } catch (e) {} unsubN = null; }
+  S.night.docs = {}; S.night.loaded = false;
+  if (!db || !S.role || !S.date) return;
+  const date = S.date;
+  unsubN = FB.onSnapshot(FB.query(FB.collection(db, "night"), FB.where("date", "==", date)), snap => {
+    if (date !== S.date) return;
+    const docs = {};
+    snap.forEach(d => { const x = d.data({serverTimestamps:"estimate"}); if (x && (x.dcr === 1 || x.dcr === 2)) docs[x.dcr] = x; });
+    S.night.docs = docs; S.night.loaded = true;
+    if (S.view === "night") renderNight();
+  }, () => { S.night.loaded = true; if (S.view === "night") renderNight(); });
+}
+function buildNightRows(){
+  $("n-rows").innerHTML = NIGHT_FIELDS.map(f =>
+    `<div class="nrow" id="nr-${f[0]}"><label for="nv-${f[0]}">${esc(f[1])}<span class="u">${esc(f[2])}</span></label>` +
+    `<input class="num-in" id="nv-${f[0]}" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next"></div>`).join("");
+}
+const n2 = (v, dp) => isNum(v) ? (dp === undefined ? fmt(v) : v.toFixed(dp)) : "—";
+function renderNightCalc(v){
+  const c = nightCalc(v);
+  const it = (t, x) => `<div><span>${t}</span><b>${x}</b></div>`;
+  $("n-calc").innerHTML = c ?
+    it("Production (A) T", n2(c.A)) + it("Condensate (B) T", n2(c.B)) + it("Spray (C) T", n2(c.C)) + it("Gross Water MIG", n2(c.MIG, 5)) +
+    it("GOR  A/(B+C)", n2(c.GOR, 4)) + it("Brine Recirc (D) T", n2(c.D)) + it("Makeup (E) T", n2(c.E)) + it("Brine Conc. Ratio", n2(c.BCR, 4)) +
+    it("Chemical KG", n2(c.CHKG)) + it("Sodium Sulphite KG", n2(c.SSKG)) + it("24h LP Steam T", n2(c.LPT)) + it("Sea Water MIGPD", n2(c.SWMIG, 4))
+    : `<div style="grid-column:1/-1"><span>اكتب الساعات (To Line Hours) وتطلع الحسابات. المقطرة الواقفة تنترك فاضية.</span></div>`;
+}
+function readNight(){
+  const v = {}; let bad = null, filled = 0;
+  for (const f of NIGHT_FIELDS) {
+    const el = $("nv-" + f[0]), r = normNum(el.value);
+    $("nr-" + f[0]).classList.toggle("bad", !r.ok); if (!r.ok && !bad) bad = el;
+    v[f[0]] = r.v; if (r.v !== null) filled++;
+  }
+  const sw = normNum($("n-swi").value); $("n-swi").classList.toggle("bad", !sw.ok);
+  return {bad: !!bad || !sw.ok, v, filled, swi: sw.v};
+}
+function nmsg(t, kind){ const el = $("n-msg"); el.textContent = t || ""; el.classList.toggle("good", kind === "good"); el.classList.toggle("note", kind === "note"); }
+function fillNight(){
+  const N = S.night, unit = N.unit, e = nightEntry(unit), ro = !canEditNight(unit);
+  for (const f of NIGHT_FIELDS) { const el = $("nv-" + f[0]); el.value = e ? fmt(e.v[f[0]], f[3]) : ""; el.readOnly = ro; $("nr-" + f[0]).classList.remove("bad"); }
+  const sw = nightSwi(); $("n-swi").value = fmt(sw.own); $("n-swi").readOnly = !(S.role === "admin" || canEditNight(DCR_UNITS[S.dcr - 1][0]));
+  $("n-swi").placeholder = sw.own === null && sw.other !== null ? fmt(sw.other) : "";
+  $("n-swi").classList.remove("bad");
+  $("n-form").classList.toggle("ro", ro);
+  $("n-unit").textContent = unit;
+  N.dirty = false; N.swiDirty = false; N.key = S.date + "|" + unit; N.filledFor = N.key + "|" + (N.loaded ? 1 : 0);
+  renderNightCalc(e ? e.v : null); renderNightMeta();
+}
+function renderNightMeta(){
+  const e = nightEntry(S.night.unit);
+  let t = nightFilled(e) ? "مسجلة" + (e.s ? " · شفت " + e.s : "") : "لم يتم التسجيل إلى الآن.";
+  if (S.role === "admin" && nightFilled(e)) {
+    const first = e.f || e.at;
+    if (first) t += " · سجلها " + hm(first);
+    if (e.at && first && e.at - first > 60000) t += " · آخر تعديل " + hm(e.at);
+    if (e.by === "admin") t += " · دخلها المشرف";
+  }
+  $("n-meta").textContent = t;
+  const b = DCR_UNITS[dcrOf(S.night.unit) - 1];
+  $("n-next").textContent = b[b.length - 1] === S.night.unit ? "حفظ" : "المقطرة التالية";
+  $("n-next").disabled = !canEditNight(S.night.unit);
+}
+function renderNightState(){
+  const w = nightWin(), win = minTxt(w.from) + " – " + minTxt(w.to);
+  const el = $("n-state");
+  if (S.role === "admin") { el.dataset.open = ""; el.textContent = "تاريخ " + dmy(S.date) + ". المشرف يقدر يسجل ويعدل أي وقت. الشفتات: من " + win + "."; }
+  else {
+    const open = canEditNight(DCR_UNITS[S.dcr - 1][0]);
+    el.dataset.open = open ? "1" : "0";
+    el.textContent = open ? "مفتوحة الحين لشفت " + S.shift + " · ورقة " + dmy(S.date) + " · تتسكر الساعة " + minTxt(w.to) + "."
+      : "مقفلة. تنفتح من الساعة " + win + " للشفت اللي على الدوام. اللي تشوفه الحين للعرض بس.";
+  }
+  if (S.role === "admin" && document.activeElement !== $("n-from") && document.activeElement !== $("n-to")) { $("n-from").value = minTxt(w.from); $("n-to").value = minTxt(w.to); }
+}
+function renderNightUnits(){
+  const list = S.role === "shift" ? [S.dcr] : [1, 2];
+  let done = 0, all = 0;
+  $("n-units").innerHTML = list.map(n => `<div class="dcr"><span class="dcr-name">DCR ${n}</span>` + [0, 1].map(k => `<div class="ugrid">` +
+    DCR_UNITS[n - 1].slice(k * 4, k * 4 + 4).map(u => {
+      const e = nightEntry(u), ok = nightFilled(e); all++; if (ok) done++;
+      const c = ok ? nightCalc(e.v) : null;
+      return `<button type="button" class="unit${ok ? " done" : ""}${u === S.night.unit ? " sel" : ""}" data-nunit="${u}" aria-pressed="${u === S.night.unit}"><span class="uname">${u}</span><span class="ustate">${ok ? (c ? "✓" : "0 h") : ""}</span></button>`;
+    }).join("") + `</div>`).join("") + `</div>`).join("");
+  $("n-count").textContent = done + "/" + all;
+}
+function renderNightSum(){
+  const row = (u, c) => {
+    const e = nightEntry(u), h = e && isNum(e.v.h) ? fmt(e.v.h) : "";
+    return `<tr><th scope="row" class="uh">${u}</th><td>${h}</td>` + (c ? [n2(c.A), n2(c.B), n2(c.C), n2(c.MIG, 5), n2(c.GOR, 4), n2(c.BCR, 4), n2(c.CHKG), n2(c.SSKG), n2(c.LPT), n2(c.SWMIG, 4)].map(x => `<td>${x}</td>`).join("") : `<td colspan="10"></td>`) + `</tr>`;
+  };
+  const tot = (label, t, cls) => `<tr class="${cls || ""}"><th scope="row" class="tot">${label}</th><td class="tot">${t.n ? t.n + " on" : ""}</td>` +
+    [n2(t.A), n2(t.B), n2(t.C), n2(t.MIG, 5), "", "", n2(t.CHKG), n2(t.SSKG), n2(t.LPT), n2(t.SWMIG, 4)].map(x => `<td class="tot">${x}</td>`).join("") + `</tr>`;
+  let h = `<thead><tr><th class="uh">Unit</th><th>Hours</th><th>Production (A) T</th><th>Condensate (B) T</th><th>Spray (C) T</th><th>Gross MIG</th><th>GOR</th><th>Brine Conc.</th><th>Chemical KG</th><th>Sod. Sulphite KG</th><th>LP Steam T</th><th>S.W MIGPD</th></tr></thead><tbody>`;
+  const dcrs = S.role === "shift" ? [S.dcr] : [1, 2], station = [];
+  for (const n of dcrs) {
+    const cs = DCR_UNITS[n - 1].map(u => { const e = nightEntry(u); return e ? nightCalc(e.v) : null; });
+    h += DCR_UNITS[n - 1].map((u, i) => row(u, cs[i])).join("") + tot("DCR " + n, nightTotal(cs), n === 2 && dcrs.length > 1 ? "" : "");
+    station.push(...cs);
+  }
+  if (dcrs.length > 1) h += tot("Station", nightTotal(station), "dcr2");
+  const sw = [1, 2].map(k => S.night.docs[k] && isNum(S.night.docs[k].swi) ? S.night.docs[k].swi : null).find(x => x !== null);
+  h += `</tbody><tfoot><tr><th class="tot">S.W Inlet 00:00</th><td class="tot" colspan="11" style="text-align:left">${sw === null || sw === undefined ? "—" : fmt(sw) + " °C"}</td></tr></tfoot>`;
+  $("n-sum").innerHTML = h;
+}
+function renderNight(force){
+  if (S.view !== "night") return;
+  const N = S.night;
+  const vis = S.role === "shift" ? DCR_UNITS[S.dcr - 1] : UNITS;
+  if (!vis.includes(N.unit)) N.unit = vis[0];
+  renderNightState(); renderNightUnits(); renderNightSum();
+  const a = document.activeElement, editing = !!(a && a.classList && a.classList.contains("num-in") && ($("n-form").contains(a) || a === $("n-swi")));
+  const same = N.filledFor === S.date + "|" + N.unit + "|" + (N.loaded ? 1 : 0);
+  if (force || (!N.dirty && !N.swiDirty && !N.saving && !(editing && same))) fillNight(); else renderNightMeta();
+}
+let nSaveT = 0, nSavingP = null;
+function nightTouch(swi){
+  if (swi) S.night.swiDirty = true; else S.night.dirty = true;
+  S.night.rev++;
+  if (!swi) renderNightCalc(readNight().v);
+  clearTimeout(nSaveT); nSaveT = setTimeout(nightSaveNow, 600);
+  nmsg("يحفظ…", "note");
+}
+async function nightDoSave(){
+  const N = S.night;
+  if (!db || !S.role) return "error";
+  const key = N.key, rev = N.rev, unit = N.unit, date = S.date, f = readNight();
+  if (f.bad) { nmsg("في خانة قيمتها مو رقم. صحّحها عشان تنحفظ.", "bad"); return "invalid"; }
+  if (!canEditNight(unit)) { nmsg("Night Reading مقفلة الحين، ما انحفظت.", "bad"); return "error"; }
+  const swiDcr = nightSwi().dcr, jobs = [];
+  if (N.dirty) {
+    const dcr = dcrOf(unit), data = {date, month:monthOf(date), dcr};
+    const sh = S.role === "admin" ? rotaShift(date, "n") : S.shift;
+    const e = {v:f.v, s:sh, by: S.role === "admin" ? "admin" : S.dcr + S.shift.toLowerCase(), at:FB.serverTimestamp()};
+    if (!nightFilled(nightEntry(unit))) e.f = FB.serverTimestamp();
+    data.u = {[unit]: e};
+    if (N.swiDirty && swiDcr === dcr) { data.swi = f.swi; }
+    jobs.push(FB.setDoc(FB.doc(db, "night", date + "_" + dcr), data, {merge:true}));
+  }
+  if (N.swiDirty && !(N.dirty && swiDcr === dcrOf(unit)))
+    jobs.push(FB.setDoc(FB.doc(db, "night", date + "_" + swiDcr), {date, month:monthOf(date), dcr:swiDcr, swi:f.swi}, {merge:true}));
+  if (!jobs.length) return "empty";
+  N.saving = true;
+  try {
+    const how = await commit(Promise.all(jobs));
+    if (N.key === key) {
+      if (N.rev === rev) { N.dirty = false; N.swiDirty = false; }
+      nmsg(how === "ok" ? "انحفظت " + unit + " ✓" : "انحفظت على الجهاز، وبترتفع أول ما يرجع النت.", "good");
+    }
+    return how;
+  } catch (err) {
+    if (N.key === key) nmsg(errText(err), "bad"); else toast("ما انحفظت Night Reading حق " + unit + ".");
+    return "error";
+  } finally {
+    N.saving = false;
+    if (N.key === key && N.rev !== rev && (N.dirty || N.swiDirty)) { clearTimeout(nSaveT); nSaveT = setTimeout(nightSaveNow, 600); }
+  }
+}
+function nightSaveNow(){
+  clearTimeout(nSaveT); nSaveT = 0;
+  if (nSavingP) return nSavingP.then(() => (S.night.dirty || S.night.swiDirty) ? nightSaveNow() : "ok");
+  if (!S.night.dirty && !S.night.swiDirty) return Promise.resolve("ok");
+  nSavingP = nightDoSave().finally(() => { nSavingP = null; });
+  return nSavingP;
+}
+async function nightLeave(){
+  if (!S.night.dirty && !S.night.swiDirty) return true;
+  const r = await Promise.race([nightSaveNow(), sleep(1500).then(() => "slow")]);
+  if (r === "invalid") { toast("في خانة قيمتها مو رقم. صحّحها أو امسحها أول."); return false; }
+  if (r === "error" && canEditNight(S.night.unit)) return false;
+  S.night.dirty = false; S.night.swiDirty = false;
+  return true;
+}
+async function pickNightUnit(u){
+  if (!UNITS.includes(u) || u === S.night.unit) return;
+  if (!(await nightLeave())) return;
+  S.night.unit = u; renderNight(true); nmsg("الحفظ تلقائي", "note");
+}
+async function onNightWin(){
+  const p = id => { const m = /^(\d{1,2}):(\d{2})/.exec($(id).value || ""); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; };
+  const from = p("n-from"), to = p("n-to"), msg = $("n-winmsg");
+  if (from === null || to === null || from === to) { msg.textContent = "اختر وقتين مختلفين."; return; }
+  try { await commit(FB.setDoc(FB.doc(db, "config", "main"), {nightFrom: from, nightTo: to}, {merge:true})); msg.textContent = "انحفظ: " + minTxt(from) + " – " + minTxt(to); }
+  catch (e) { msg.textContent = "ما انحفظ الوقت."; }
+}
+function wireNight(){
+  buildNightRows();
+  const on = (id, ev, fn) => $(id).addEventListener(ev, fn);
+  on("n-rows", "input", ev => { latinize(ev.target); nightTouch(false); });
+  on("n-swi", "input", ev => { latinize(ev.target); nightTouch(true); });
+  on("n-rows", "change", () => { if (S.night.dirty) nightSaveNow(); });
+  on("n-swi", "change", () => { if (S.night.swiDirty) nightSaveNow(); });
+  on("n-units", "click", ev => { const b = ev.target.closest("button[data-nunit]"); if (b) pickNightUnit(b.getAttribute("data-nunit")); });
+  on("n-form", "keydown", ev => {
+    if (ev.key !== "Enter" || !ev.target.classList || !ev.target.classList.contains("num-in")) return;
+    ev.preventDefault();
+    const ins = NIGHT_FIELDS.map(f => $("nv-" + f[0])), i = ins.indexOf(ev.target);
+    if (i >= 0 && i < ins.length - 1) { ins[i + 1].focus(); ins[i + 1].select(); } else $("n-next").focus();
+  });
+  on("n-form", "submit", async ev => {
+    ev.preventDefault();
+    if (!(await nightLeave())) return;
+    const b = DCR_UNITS[dcrOf(S.night.unit) - 1], i = b.indexOf(S.night.unit);
+    if (i < b.length - 1) { await pickNightUnit(b[i + 1]); window.scrollTo({top: $("n-form").offsetTop - 70}); $("nv-h").focus({preventScroll:true}); return; }
+    const t = "انحفظت Night Reading حق DCR " + dcrOf(S.night.unit) + " ✓"; nmsg(t, "good"); toast(t);
+  });
+  on("n-winsave", "click", onNightWin);
+}
+
+/* ---------- supervisor readings (admin only) ---------- */
+// sup/<date>_<dcr> = {date, month, dcr, u:{D5A:{"Ti-101": 26, …}}, red:{D5A:{"Ti-301": true}}}
+const SUP_TAGS = ["Ti-101", "Pi-101", "TR-104", "PI-102", "Ti-301", "FI-611", "FI-612"];
+const supTimers = {};
+function subscribeSup(){
+  if (unsubSup) { try { unsubSup(); } catch (e) {} unsubSup = null; }
+  S.sup.docs = {};
+  if (!db || S.role !== "admin" || !S.date) return;
+  const date = S.date;
+  unsubSup = FB.onSnapshot(FB.query(FB.collection(db, "sup"), FB.where("date", "==", date)), snap => {
+    if (date !== S.date) return;
+    const docs = {}; snap.forEach(d => { const x = d.data(); if (x && (x.dcr === 1 || x.dcr === 2)) docs[x.dcr] = x; });
+    S.sup.docs = docs; if (S.view === "sup") renderSup();
+  }, () => {});
+}
+function supVal(dcr, u, tag){ const d = S.sup.docs[dcr]; const x = d && d.u && d.u[u] ? d.u[u][tag] : null; return isNum(x) ? x : null; }
+function supRed(dcr, u, tag){ const d = S.sup.docs[dcr]; return !!(d && d.red && d.red[u] && d.red[u][tag] === true); }
+function renderSup(force){
+  if (S.view !== "sup" || S.role !== "admin") return;
+  const dcr = S.sup.dcr;
+  seg("seg-supdcr", [{k:1, t:"DCR 1"}, {k:2, t:"DCR 2"}], dcr, "supdcr");
+  $("sup-name").textContent = "DCR " + dcr;
+  const grid = $("sup-grid"), a = document.activeElement;
+  if (force || grid.dataset.for !== S.date + "|" + dcr) {
+    grid.dataset.for = S.date + "|" + dcr;
+    grid.innerHTML = DCR_UNITS[dcr - 1].map(u => `<div class="supc"><h3>${u}</h3>` + SUP_TAGS.map((t, i) =>
+      `<div class="srow" id="sr-${u}-${i}"><label for="sv-${u}-${i}">${t}</label><input class="num-in" id="sv-${u}-${i}" data-u="${u}" data-i="${i}" type="text" inputmode="decimal" autocomplete="off">` +
+      `<button type="button" class="flag" data-u="${u}" data-i="${i}" aria-label="${u} ${t} أحمر" aria-pressed="false"><i></i></button></div>`).join("") + `</div>`).join("");
+  }
+  for (const u of DCR_UNITS[dcr - 1]) SUP_TAGS.forEach((t, i) => {
+    const el = $("sv-" + u + "-" + i), red = supRed(dcr, u, t);
+    if (el !== a && !supTimers[u]) el.value = fmt(supVal(dcr, u, t));
+    grid.querySelector(`button.flag[data-u="${u}"][data-i="${i}"]`).setAttribute("aria-pressed", red);
+    $("sr-" + u + "-" + i).classList.toggle("red", red);
+  });
+}
+function supMsg(t, kind){ const el = $("sup-msg"); el.textContent = t; el.classList.toggle("good", kind === "good"); el.classList.toggle("note", kind === "note"); el.classList.toggle("bad", kind === "bad"); }
+async function supSave(u, red){
+  clearTimeout(supTimers[u]); delete supTimers[u];
+  if (!db || S.role !== "admin") return;
+  const dcr = dcrOf(u), date = S.date, vals = {};
+  for (let i = 0; i < SUP_TAGS.length; i++) {
+    const r = normNum($("sv-" + u + "-" + i).value);
+    if (!r.ok) { supMsg(u + " " + SUP_TAGS[i] + ": القيمة مو رقم.", "bad"); return; }
+    vals[SUP_TAGS[i]] = r.v;
+  }
+  const data = {date, month:monthOf(date), dcr, u:{[u]:vals}};
+  if (red) data.red = {[u]:red};
+  try { const how = await commit(FB.setDoc(FB.doc(db, "sup", date + "_" + dcr), data, {merge:true})); supMsg(how === "ok" ? "انحفظت " + u + " ✓" : "انحفظت على الجهاز.", "good"); }
+  catch (e) { supMsg("ما انحفظت " + u + ".", "bad"); }
+}
+function supText(){
+  const dcr = S.sup.dcr, line = "___________________________________________";
+  const out = ["قراءات المشرف DCR " + (dcr === 1 ? "1" : "2") + "  " + dmy(S.date), ""];
+  DCR_UNITS[dcr - 1].forEach((u, k) => {
+    out.push(u + ":");
+    SUP_TAGS.forEach(t => { const v = supVal(dcr, u, t); out.push(t + ": " + (v === null ? "" : fmt(v)) + (supRed(dcr, u, t) ? "🔴" : "")); });
+    if (k < 7) out.push(line);
+  });
+  return out.join("\n");
+}
+function wireSup(){
+  const on = (id, ev, fn) => $(id).addEventListener(ev, fn);
+  on("seg-supdcr", "click", ev => { const b = ev.target.closest("button[data-supdcr]"); if (!b) return; S.sup.dcr = Number(b.getAttribute("data-supdcr")); renderSup(true); });
+  on("sup-grid", "input", ev => {
+    const el = ev.target; if (!el.dataset || !el.dataset.u) return;
+    latinize(el); const u = el.dataset.u;
+    clearTimeout(supTimers[u]); supTimers[u] = setTimeout(() => supSave(u), 700); supMsg("يحفظ…", "note");
+  });
+  on("sup-grid", "change", ev => { const u = ev.target.dataset && ev.target.dataset.u; if (u && supTimers[u]) supSave(u); });
+  on("sup-grid", "click", ev => {
+    const b = ev.target.closest("button.flag"); if (!b) return;
+    const u = b.dataset.u, t = SUP_TAGS[Number(b.dataset.i)], on2 = b.getAttribute("aria-pressed") !== "true";
+    b.setAttribute("aria-pressed", on2); $("sr-" + u + "-" + b.dataset.i).classList.toggle("red", on2);
+    supSave(u, {[t]: on2});
+  });
+  on("sup-copy", "click", async () => {
+    try { await navigator.clipboard.writeText(supText()); supMsg("انسخت. الصقها بالواتساب.", "good"); }
+    catch (e) { supMsg("المتصفح ما سمح بالنسخ.", "bad"); }
+  });
+}
+
+/* ---------- the monthly Distiller sheet (admin) ---------- */
+// Filled into a copy of the approved template (templates/distiller-template.xlsx), so fonts, colours
+// and borders stay exactly as they are. Formulas are written with their results already in place.
+const TEMPLATE_URL = "templates/distiller-template.xlsx";
+async function monthDocs(col, month){
+  const list = []; const snap = await FB.getDocs(FB.query(FB.collection(db, col), FB.where("month", "==", month)));
+  snap.forEach(d => { const x = d.data(); if (x) list.push(x); }); return list;
+}
+function renderDistBtn(){ if (S.date) $("x-dist").textContent = sheetFileName(monthOf(S.date)).replace(/\.xlsx$/, ""); }
+async function exportDistiller(){
+  if (!db || S.role !== "admin") return;
+  const btn = $("x-dist"), month = monthOf(S.date); btn.disabled = true; xmsg("يجهز الملف…");
+  try {
+    const res = await fetch(TEMPLATE_URL, {cache:"no-cache"});
+    if (!res.ok) { xmsg("قالب Distiller sheet مو مرفوع للحين (templates/distiller-template.xlsx)."); return; }
+    const template = new Uint8Array(await res.arrayBuffer());
+    const [sheets, night] = await Promise.all([monthDocs("sheets", month), monthDocs("night", month)]);
+    const out = await buildDistillerSheet({template, month, sheets, night});
+    download(sheetFileName(month), out.bytes);
+  } catch (err) { console.error(err); xmsg("ما قدرنا نجهز Distiller sheet. جرّب مرة ثانية."); }
+  finally { btn.disabled = false; }
+}
+
+/* ---------- backup (admin) ---------- */
+// Every stored document, as one JSON file. Times are written as milliseconds.
+const BACKUP_COLS = ["sheets", "stamps", "night", "sup", "config"];
+function plain(x){
+  if (x === null || typeof x !== "object") return x;
+  if (typeof x.toMillis === "function") return {_ms: x.toMillis()};
+  if (Array.isArray(x)) return x.map(plain);
+  const o = {}; for (const k in x) o[k] = plain(x[k]); return o;
+}
+async function exportBackup(){
+  if (!db || S.role !== "admin") return;
+  const btn = $("x-backup"); btn.disabled = true; xmsg("يجهز النسخة…");
+  try {
+    const out = {app:"Reading", at:new Date().toISOString(), collections:{}};
+    for (const c of BACKUP_COLS) {
+      const snap = await FB.getDocs(FB.collection(db, c)); const docs = {};
+      snap.forEach(d => { docs[d.id] = plain(d.data()); }); out.collections[c] = docs;
+    }
+    const url = URL.createObjectURL(new Blob([JSON.stringify(out)], {type:"application/json"}));
+    const a = document.createElement("a"); a.href = url; a.download = "Reading-backup-" + ymd(new Date()) + ".json"; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    xmsg("نزلت النسخة الاحتياطية: " + Object.keys(out.collections.sheets).length + " ورقة.", true);
+  } catch (err) { xmsg("ما قدرنا نسوي النسخة. جرّب مرة ثانية."); }
+  finally { btn.disabled = false; }
 }
 
 /* ---------- dashboard extras (admin) ---------- */
@@ -1351,7 +1827,9 @@ function startApp(){
   S.group = groupOf(S.unit);
   b.style.setProperty("--h", admin ? "200" : String(HUE[S.shift]));
   b.classList.toggle("adm", admin);
-  for (const id of ["weekcard", "rotacard", "x-day", "x-month", "pw-open"]) $(id).hidden = !admin;
+  for (const id of ["weekcard", "rotacard", "x-day", "x-month", "pw-open", "tab-sup", "x-dist", "x-backup", "n-win"]) $(id).hidden = !admin;
+  S.view = "";
+  if (!admin && !DCR_UNITS[S.dcr - 1].includes(S.night.unit)) S.night.unit = DCR_UNITS[S.dcr - 1][0];
   S.form.dirty = false; S.form.swtDirty = false; S.ended = false; stat(AUTO_NOTE, "note");
   S.ctx = {cur:"", period:"", date:""};
   subscribeCfg();
@@ -1373,6 +1851,8 @@ function wire(){
     if (!auth) return;
     const r = await saveNow();                           // finish storing before the account is closed
     if (r === "invalid" || r === "noshift" || r === "error") return;
+    const rn = await nightSaveNow();
+    if (rn === "invalid" || rn === "error") return toast("قراءة Night Reading ما انحفظت. صححها أول.");
     if (r === "queued") return toast("في قراءات ما ارتفعت للحين لأن النت مقطوع. لا تطلع لين يرجع النت.");
     FB.signOut(auth).catch(() => {});
   });
@@ -1382,7 +1862,6 @@ function wire(){
     const p = PERIODS.find(x => x.k === k); if (!p.slots.includes(S.slot)) pickSlot(p.slots[0]);
   });
   on("seg-slot", "click", ev => { const k = pressed(ev, "slot"); if (k) pickSlot(k); });
-  on("seg-status", "click", ev => { const k = pressed(ev, "st"); if (!k) return; S.form.st = k; renderStatus(); touchForm(false); });
   on("units", "click", ev => { const k = pressed(ev, "unit"); if (k) pickUnit(k); });
   on("seg-group", "click", ev => { const k = pressed(ev, "group"); if (k === null) return; S.group = Number(k); renderSheet(); });
   on("matrix", "click", async ev => {
@@ -1436,12 +1915,16 @@ function wire(){
   on("d-today", "click", () => pickDate(todaySheet()));
   on("tab-entry", "click", () => setView("entry"));
   on("tab-review", "click", () => setView("review"));
+  on("tab-night", "click", () => setView("night"));
+  on("tab-sup", "click", () => setView("sup"));
   on("x-day", "click", exportDay); on("x-month", "click", exportMonth); on("x-copy", "click", copySheet);
+  on("x-dist", "click", exportDistiller); on("x-backup", "click", exportBackup);
+  wireNight(); wireSup();
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) { if (S.form.dirty || S.form.swtDirty) saveNow(); return; }   // store at once when the page is put away
+    if (document.hidden) { if (S.form.dirty || S.form.swtDirty) saveNow(); if (S.night.dirty || S.night.swiDirty) nightSaveNow(); return; }   // store at once when the page is put away
     if (!idleOut()) applyClock(false);
   });
-  window.addEventListener("pagehide", () => { if (S.form.dirty || S.form.swtDirty) saveNow(); });
+  window.addEventListener("pagehide", () => { if (S.form.dirty || S.form.swtDirty) saveNow(); if (S.night.dirty || S.night.swiDirty) nightSaveNow(); });
   for (const name of ["pointerdown", "keydown", "input", "wheel", "touchstart"]) document.addEventListener(name, onActivity, {capture:true, passive:true});
 }
 
