@@ -89,11 +89,12 @@ if (process.env.PROBE) {
   }
   const V2 = {
     full: rules,
-    noEntries: cut(rules, "sheetEntriesOk", "true"),
-    slotIfOnly: cut(rules, "sheetEntryOk", "true"),
-    entryOkOnly: cut(rules, "sheetEntryOk", "entryOk(e, old)"),
-    keysStOnly: cut(rules, "sheetEntryOk", "e.keys().hasOnly(['s', 'st', 'v', 'by', 'at', 'f']) && e.get('st', 'run') in ['run', 'SB', 'AM', 'NA']"),
     numsOnly: cut(rules, "sheetEntryOk", "sheetNums(e.v)"),
+    getOnly: cut(cut(rules, "sheetEntryOk", "sheetNums(e.v)"), "sheetNums", "v.get('1', 0) is number && v.get('2', 0) is number && v.get('3', 0) is number && v.get('4', 0) is number && v.get('5', 0) is number && v.get('6', 0) is number && v.get('7', 0) is number && v.get('8', 0) is number && v.get('9', 0) is number && v.get('10', 0) is number && v.get('11', 0) is number && v.get('12', 0) is number && v.get('13', 0) is number && v.get('14', 0) is number && v.get('15', 0) is number && v.get('16', 0) is number && v.get('17', 0) is number && v.get('18', 0) is number && v.get('19', 0) is number && v.get('20', 0) is number && v.get('21', 0) is number && v.get('22', 0) is number && v.get('23', 0) is number && v.get('24', 0) is number && v.get('25', 0) is number"),
+    half: cut(cut(rules, "sheetEntryOk", "sheetNums(e.v)"), "sheetNums", "(v.get('1', 0) is number || v['1'] == null) && (v.get('2', 0) is number || v['2'] == null) && (v.get('3', 0) is number || v['3'] == null) && (v.get('4', 0) is number || v['4'] == null) && (v.get('5', 0) is number || v['5'] == null) && (v.get('6', 0) is number || v['6'] == null) && (v.get('7', 0) is number || v['7'] == null) && (v.get('8', 0) is number || v['8'] == null) && (v.get('9', 0) is number || v['9'] == null) && (v.get('10', 0) is number || v['10'] == null) && (v.get('11', 0) is number || v['11'] == null) && (v.get('12', 0) is number || v['12'] == null)"),
+    strList: cut(cut(rules, "sheetEntryOk", "sheetNums(e.v)"), "sheetNums", "string(v.values()).size() > 0"),
+    strMap: cut(cut(rules, "sheetEntryOk", "sheetNums(e.v)"), "sheetNums", "string(v).size() > 0"),
+    oneGet: cut(cut(rules, "sheetEntryOk", "sheetNums(e.v)"), "sheetNums", "v.get('1', 0) is number"),
   };
   for (const [name, src] of Object.entries(V2)) {
     await put(src); let maxk = 0;
