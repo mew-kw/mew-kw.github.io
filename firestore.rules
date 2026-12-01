@@ -56,11 +56,16 @@ service cloud.firestore {
       let t = timestamp.value(int(math.floor(m / 1440)) * 86400000 + 32400000);
       return string(t.year()) + '-0?' + string(t.month()) + '-0?' + string(t.day());
     }
-    // أوقات القراءة لفترة الدوام
+    // أوقات القراءة لفترة الدوام اللي انفتحت: كل وقت ينفتح قبل موعده بـ30 دقيقة
+    // (8:00 من 7:30، 12:00 من 11:30، 16:00 من 15:30، 20:00 من 19:30، 1:00 من 0:30، 5:00 من 4:30).
+    // o: الدقايق من 7:00 (بداية يوم الورقة). نفس القاعدة موجودة في index.html.
     function slotsAt(m) {
       let s = ['0800', '1200', '1600', '2000', '0100', '0500'];
+      let open = [30, 270, 510, 750, 1050, 1290];
       let p = periodAt(m);
-      return [s[p * 2], s[p * 2 + 1]];
+      let o = m % 1440;
+      return o >= open[p * 2 + 1] ? [s[p * 2], s[p * 2 + 1]]
+           : (o >= open[p * 2] ? [s[p * 2]] : []);
     }
     function unitsOf(g) {
       let u = ['D1A', 'D1B', 'D2A', 'D2B', 'D3A', 'D3B', 'D4A', 'D4B', 'D5A', 'D5B', 'D6A', 'D6B', 'D7A', 'D7B', 'D8A', 'D8B'];
@@ -125,13 +130,29 @@ service cloud.firestore {
     // ---------- Night Reading: مستند لكل تاريخ ولكل قسم، اسمه مثل 2026-11-22_1 ----------
     // تنفتح للشفت اللي على الدوام بس داخل وقت النايت (config/main: nightFrom و nightTo بالدقايق من نص الليل،
     // والافتراضي من 23:00 إلى 7:00)، لمقطرات قسمه، وعلى تاريخ ورقة دوامه. المشرف يعدلها أي وقت.
+    // الوقت ما يتعدى 07:00 (بعدها شفت M يكتب على تاريخ بكرة). بالدقايق من 07:00: ينتهي بعد ما يبدا،
+    // وبـ07:00 أو قبلها، ومو بين 07:00 و 15:00 الصبح. وقت محفوظ يخالف هذا ينقص لين 07:00، وإلا الافتراضي.
+    function dOff(x) {
+      return (x - 420 + 1440) % 1440;
+    }
+    function winEnd(t) {
+      return dOff(t) == 0 ? 1440 : dOff(t);
+    }
+    function winOk(f, t) {
+      return f is int && t is int && f >= 0 && f < 1440 && t >= 0 && t < 1440
+        && f != t && dOff(f) < winEnd(t) && winEnd(t) > 480;
+    }
+    function inWin(o, f, t) {
+      return o >= dOff(f) && o < winEnd(t);
+    }
     function nightOpen(m) {
       let p = /databases/$(database)/documents/config/main;
       let c = exists(p) ? get(p).data : {};
       let f = c.get('nightFrom', 1380);
       let t = c.get('nightTo', 420);
-      let x = (m % 1440 + 420) % 1440;
-      return f < t ? (x >= f && x < t) : (f > t && (x >= f || x < t));
+      let o = m % 1440;
+      return winOk(f, t) ? inWin(o, f, t)
+           : (winOk(f, 420) ? inWin(o, f, 420) : inWin(o, 1380, 420));
     }
     function dcrUnits(n) {
       return n == 1 ? ['D1A', 'D1B', 'D2A', 'D2B', 'D3A', 'D3B', 'D4A', 'D4B']
@@ -212,10 +233,17 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // إعدادات البرنامج: الكل يقراها، والمشرف بس يغيرها
+    // إعدادات البرنامج: الكل يقراها، والمشرف بس يغيرها. وقت Night Reading لازم يكون صحيح (ما يتعدى 07:00)،
+    // إلا إذا ما تغير.
+    function cfgWinOk() {
+      let d = request.resource.data;
+      let b = resource == null ? {} : resource.data;
+      return (d.get('nightFrom', null) == b.get('nightFrom', null) && d.get('nightTo', null) == b.get('nightTo', null))
+        || winOk(d.get('nightFrom', 1380), d.get('nightTo', 420));
+    }
     match /config/{id} {
       allow read: if known();
-      allow write: if isAdmin();
+      allow write: if isAdmin() && (request.resource == null || cfgWinOk());
     }
 
     // ---------- مين داخل الحين: شخصين لكل قسم، و5 للمشرف ----------

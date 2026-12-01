@@ -142,6 +142,7 @@ h2{font-size:1.0625rem;font-weight:600;line-height:1.3;margin:0;text-wrap:balanc
 .num-in{width:112px;height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);font-family:var(--font-num);font-size:1rem;font-variant-numeric:tabular-nums;text-align:center;direction:ltr}
 .num-in:focus{background:var(--surface);border-color:var(--accent)}
 .num-in.bad,.row.bad .num-in{border-color:var(--bad);background:var(--bad-soft)}
+#form.locked .num-in{opacity:.55;cursor:not-allowed}
 .rows{display:grid;grid-template-columns:1fr;column-gap:32px}
 .row{display:grid;grid-template-columns:26px minmax(0,1fr) 112px 58px;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
 .row .n{font-family:var(--font-num);font-size:.8125rem;color:var(--muted);text-align:right}
@@ -737,7 +738,44 @@ function canEdit(unit, slot){
   if (S.role === "admin") return true;
   if (S.role !== "shift" || !DCR_UNITS[S.dcr - 1].includes(unit)) return false;
   const d = duty();
-  return d.shift === S.shift && periodOf(slot).k === d.period && d.day === S.date;
+  return d.shift === S.shift && periodOf(slot).k === d.period && d.day === S.date && slotOpenNow(slot, d.c);
+}
+// for a shift: its own reading time that has not opened yet (shown, but locked until 30 minutes before it is due)
+function slotLocked(slot){
+  if (S.role !== "shift") return false;
+  const d = duty();
+  return d.shift === S.shift && periodOf(slot).k === d.period && !slotOpenNow(slot, d.c);
+}
+const lockedMsg = slot => "خانة " + SLOT_LABEL[slot] + " تنفتح الساعة " + minTxt(slotOpensAt(slot)) + " (قبل موعدها بنص ساعة).";
+
+/* ---------- time: Kuwait time from the server's clock ---------- */
+// The device's clock or its time zone may be wrong. SKEW = server time − device time. It is measured from this
+// device's seat in live/ (t there is the server's time of the write, renewed every 90 s) and, before sign-in,
+// from this site's Date header. All times on screen and every duty check use Kuwait time (UTC+3, no daylight saving).
+const KW_OFF = 3 * 3600000;
+let SKEW = (() => { const x = Number(ls("dcr.skew")); return Number.isFinite(x) && Math.abs(x) < 3 * 864e5 ? x : 0; })();
+let skewAt = 0;                                              // device time of the last measurement from live/
+const nowMs = () => Date.now() + SKEW;
+// a Date whose own fields (getHours, getDate …) read Kuwait time, whatever the device's time zone
+function kw(ms){
+  const k = new Date((ms === undefined || ms === null ? nowMs() : ms) + KW_OFF);
+  return new Date(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate(), k.getUTCHours(), k.getUTCMinutes(), k.getUTCSeconds(), k.getUTCMilliseconds());
+}
+function setSkew(x, precise){
+  if (!Number.isFinite(x) || Math.abs(x) > 3 * 864e5) return;
+  SKEW = x; ls("dcr.skew", String(Math.round(x)));
+  if (precise) skewAt = Date.now();
+}
+// before sign-in (or when live/ has not answered for a while): the Date header of this site (1 s steps)
+let httpAt = 0;
+async function skewFromHttp(){
+  if ((skewAt && Date.now() - skewAt < 15 * 60000) || (httpAt && Date.now() - httpAt < 10 * 60000)) return;
+  httpAt = Date.now();
+  try {
+    const t0 = Date.now(), r = await fetch(location.pathname + "?clock=" + t0, {method:"HEAD", cache:"no-store"}), t1 = Date.now();
+    const h = Date.parse(r.headers.get("Date") || "");
+    if (Number.isFinite(h) && t1 - t0 < 5000 && !(skewAt && Date.now() - skewAt < 15 * 60000)) setSkew(h + 500 - (t0 + t1) / 2, false);
+  } catch (e) {}
 }
 
 /* ---------- clock: which period is on, and which sheet it belongs to ---------- */
@@ -755,7 +793,7 @@ function rotaShift(date, period){
 }
 const slotMin = sl => Number(sl.slice(0,2)) * 60 + Number(sl.slice(2));
 function clock(now){
-  const d = new Date(now || Date.now()); const mins = d.getHours() * 60 + d.getMinutes();
+  const d = kw(now); const mins = d.getHours() * 60 + d.getMinutes();
   let cur = "m", since = 1e9;
   for (const k of ORDER) { const diff = (mins - STARTS[k] * 60 + 1440) % 1440; if (diff < since) { since = diff; cur = k; } }
   return {d, mins, cur, since};
@@ -772,6 +810,12 @@ function sheetDateFor(period, c){
   return ymd(base);
 }
 const todaySheet = () => { const c = clock(); return sheetDateFor(c.cur, c); };
+// A reading time opens for the shift 30 minutes before it is due (8:00 at 7:30, 12:00 at 11:30 …). The admin is not bound.
+// Counted in minutes from 7:00, the start of the sheet's day. The same rule is in firestore.rules.
+const OPEN_BEFORE = 30;
+const dayOff = mins => (mins - STARTS.m * 60 + 1440) % 1440;
+const slotOpensAt = sl => (slotMin(sl) - OPEN_BEFORE + 1440) % 1440;
+const slotOpenNow = (sl, c) => dayOff((c || clock()).mins) >= dayOff(slotOpensAt(sl));
 function defaultSlot(period, c){
   const slots = PERIODS.find(p => p.k === period).slots;
   if (period !== c.cur) return slots[1];
@@ -784,12 +828,12 @@ function cleanCfg(x){
   return {exported: x && typeof x.exported === "string" && /^\d{4}-\d{2}$/.test(x.exported) ? x.exported : "",
           nightFrom: mn("nightFrom"), nightTo: mn("nightTo"), lastBackup: x ? msOf(x.lastBackup) : null};
 }
-const hm = ms => { const d = new Date(ms); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
-const hms = ms => hm(ms) + ":" + pad(new Date(ms).getSeconds());
-// when a reading was due: the sheet date at that hour (1:00 and 5:00 fall on the next calendar day)
+const hm = ms => { const d = kw(ms); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+const hms = ms => hm(ms) + ":" + pad(kw(ms).getSeconds());
+// when a reading was due (server time): the sheet date at that hour in Kuwait (1:00 and 5:00 fall on the next calendar day)
 function slotTime(date, slot){
-  const d = parseYmd(date); if (slot < "0700") d.setDate(d.getDate() + 1);
-  d.setHours(Number(slot.slice(0, 2)), Number(slot.slice(2)), 0, 0); return d.getTime();
+  const p = date.split("-").map(Number);
+  return Date.UTC(p[0], p[1] - 1, p[2] + (slot < "0700" ? 1 : 0), Number(slot.slice(0, 2)), Number(slot.slice(2))) - KW_OFF;
 }
 const isLate = (date, slot, ms) => isNum(ms) && ms > slotTime(date, slot) + 60 * 60000;
 
@@ -857,7 +901,7 @@ function renderSegs(){
   const list = admin ? PERIODS : PERIODS.filter(p => p.k === S.ctx.cur);
   seg("seg-period", list.map(p => ({k:p.k, t: p.ar})), per.k, "period");
   $("seg-period").classList.toggle("fixed", list.length === 1);
-  seg("seg-slot", per.slots.map(s => ({k:s, t:SLOT_LABEL[s]})), S.slot, "slot");
+  seg("seg-slot", per.slots.map(s => ({k:s, t:SLOT_LABEL[s] + (slotLocked(s) ? " 🔒" : "")})), S.slot, "slot");
   $("nighthint").hidden = per.k !== "n";
 }
 // The distiller status (S/B, A/M, N/A) is no longer chosen on the form; older readings that have one still show it.
@@ -934,12 +978,15 @@ function renderMeta(){
     const st = S.stamps[(groupOf(S.unit) < 2 ? 1 : 2) + "|" + S.slot];
     if (st && st.length) t += " · ضغط حفظ " + st.map(x => hms(x.t)).join("، ");
   }
+  if (slotLocked(S.slot)) t = lockedMsg(S.slot);
   $("fmeta").textContent = t;
   $("del").hidden = !(e && (S.role === "admin" || e.s === S.shift));
 }
 function fillForm(){
   const e = entryOf(S.unit, S.slot);
-  for (const it of ITEMS) { $("v" + it[0]).value = e ? fmt(e.v[it[0]], it[3]) : ""; $("r" + it[0]).classList.remove("bad"); }
+  const lock = S.form.lock = slotLocked(S.slot);         // a shift's reading time that has not opened yet: shown, not typed in
+  for (const it of ITEMS) { $("v" + it[0]).value = e ? fmt(e.v[it[0]], it[3]) : ""; $("v" + it[0]).readOnly = lock; $("r" + it[0]).classList.remove("bad"); }
+  $("swt").readOnly = lock; $("form").classList.toggle("locked", lock);
   S.form.st = e ? e.st : "run";
   const g = groupOf(S.unit);
   $("swt").value = fmt(swtIn(S.docs, g)); $("swt").classList.remove("bad");
@@ -1180,7 +1227,7 @@ function printPage(g){
   const foot = (label, fn) => `<tr><td></td><th class="dsc">${label}</th><td></td>` + grp.map(u => SLOTS.map((sl, i) => `<td${i ? "" : ' class="us"'}>${fn(entries[u + sl])}</td>`).join("")).join("") + `</tr>`;
   h += `</tbody><tfoot>` + (anyIdle ? foot("Status", e => e ? STATUS_EN[e.st] : "") : "") + foot("Shift", e => e && e.s ? e.s : "") + foot("Operator Sign.", () => "") + `</tfoot></table>`;
   h += `<div class="sig"><span>M Shift Engineer</span><span>A Shift Engineer</span><span>N Shift Engineer</span><span>Plant Engineer</span></div>`;
-  h += `<div class="pf"><span>Reading · DCR Operator Log</span><span>Printed ${dmy(ymd(new Date()))} ${hm(Date.now())}</span></div></section>`;
+  h += `<div class="pf"><span>Reading · DCR Operator Log</span><span>Printed ${dmy(ymd(kw()))} ${hm(nowMs())}</span></div></section>`;
   return h;
 }
 function printSheet(){
@@ -1479,16 +1526,16 @@ function safeLoad(sk){ return jget(sk || safeKey()); }
 // Copies older than 3 days are not dropped: they move to the list of readings that did not go up.
 function safeStore(x, sk){
   sk = sk || safeKey();
-  const cut = Date.now() - SAFE_DAYS * 864e5;
+  const cut = nowMs() - SAFE_DAYS * 864e5;
   for (const k in x) if (!(x[k] && x[k].t > cut)) { if (x[k] && x[k].data) keepPut(sk, k, x[k], "old"); delete x[k]; }
   ls(sk, JSON.stringify(x));
 }
 // Readings the server refused (or that never reached it) stay on the device for 30 days, in "dcr.kept.<account>".
 // One entry per distiller, time and reason: a reading refused again after more typing updates its entry.
 function keepPut(sk, k, it, why){
-  const kk = keptKeyOf(sk), kept = jget(kk), cut = Date.now() - KEPT_DAYS * 864e5, id = k + "|" + (why || "refused"), prev = kept[id];
+  const kk = keptKeyOf(sk), kept = jget(kk), cut = nowMs() - KEPT_DAYS * 864e5, id = k + "|" + (why || "refused"), prev = kept[id];
   const data = prev && prev.col === it.col && prev.id === it.id ? deepMerge(prev.data, it.data) : it.data;
-  kept[id] = Object.assign({}, it, {data, why: why || "refused", kt: Date.now()});
+  kept[id] = Object.assign({}, it, {data, why: why || "refused", kt: nowMs()});
   for (const x in kept) if (!(kept[x] && Math.max(kept[x].t || 0, kept[x].kt || 0) > cut)) delete kept[x];
   ls(kk, JSON.stringify(kept));
   renderKeptBtn();
@@ -1508,7 +1555,7 @@ function revive(x){
 // Writes one merge and keeps a copy until it is confirmed. key: one per distiller and time; a newer edit of
 // other boxes is merged into the copy that is still waiting, so nothing typed earlier is dropped.
 function safeSet(col, id, data, key){
-  const sk = safeKey(), all = safeLoad(sk), t = Date.now(), prev = all[key];
+  const sk = safeKey(), all = safeLoad(sk), t = nowMs(), prev = all[key];   // server time, compared with the server's "at"
   all[key] = {col, id, data: prev && prev.p && prev.col === col && prev.id === id ? deepMerge(prev.data, data) : data, t, p:1};
   safeStore(all, sk);
   const p = FB.setDoc(FB.doc(db, col, id), revive(data), {merge:true});
@@ -1625,7 +1672,7 @@ function keptName(r, k){
   const it = ITEMS.find(x => String(x[0]) === String(k)); return it ? it[0] + " " + it[1] : k;
 }
 const keptVals = r => Object.keys(r.v).map(k => keptName(r, k) + ": " + (isNum(r.v[k]) ? fmt(r.v[k]) : "(فاضي)"));
-const stampTxt = t => { if (!t) return ""; const d = new Date(t); return ymd(d) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+const stampTxt = t => { if (!t) return ""; const d = kw(t); return ymd(d) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
 function renderKeptBtn(){
   const b = $("kept-open"); if (!b) return;
   const n = keptRows().length;
@@ -1664,7 +1711,7 @@ function onKeptFile(){
     const byName = {}; for (const k of Object.keys(r.v)) byName[keptName(r, k)] = isNum(r.v[k]) ? fmt(r.v[k]) : "(empty)";
     return [r.date ? dmy(r.date) : "", keptTime(r), r.unit, r.s, keptAcc(r), r.type, stampTxt(r.t), WHY[r.why] || r.why].concat(keys.map(k => byName[k] || "")).map(q).join(",");
   }));
-  download("Reading-not-uploaded-" + ymd(new Date()) + ".csv", "﻿" + lines.join("\r\n"), t => { $("kept-msg").textContent = t; $("kept-msg").classList.add("good"); }, "text/csv;charset=utf-8");
+  download("Reading-not-uploaded-" + ymd(kw()) + ".csv", "﻿" + lines.join("\r\n"), t => { $("kept-msg").textContent = t; $("kept-msg").classList.add("good"); }, "text/csv;charset=utf-8");
 }
 
 /* ---------- autosave ---------- */
@@ -1680,6 +1727,7 @@ const ITEM_KEYS = ITEMS.map(it => it[0]);
 let saveT = 0, savingP = null;
 function stat(t, kind){ const el = $("fmsg"); el.textContent = t || ""; el.classList.toggle("good", kind === "good"); el.classList.toggle("note", kind === "note"); }
 function touchForm(swt){
+  if (slotLocked(S.slot)) { fillForm(); return; }
   if (swt) S.form.swtDirty = true; else S.form.dirty = true;
   S.form.rev++;
   clearTimeout(saveT); saveT = setTimeout(saveNow, 600);
@@ -1826,6 +1874,7 @@ function applyClock(force){
   if (S.date !== date) { S.date = date; S.form.dirty = false; S.form.swtDirty = false; renderDate(); renderSegs(); subscribe(); return; }
   renderSegs();
   if (refill) { S.form.dirty = false; S.form.swtDirty = false; renderUnits(); fillForm(); }
+  else if (S.form.lock !== slotLocked(S.slot) && !busy) fillForm();   // the reading time just opened (30 minutes before it is due)
 }
 let ending = false;
 async function endShift(){
@@ -1861,10 +1910,18 @@ async function setView(v){
 const dcrOf = unit => groupOf(unit) < 2 ? 1 : 2;
 const NIGHT_DEF = {from: 23 * 60, to: 7 * 60};
 const minTxt = m => pad(Math.floor(m / 60)) + ":" + pad(m % 60);
-function nightWin(){ return {from: S.cfg.nightFrom === null ? NIGHT_DEF.from : S.cfg.nightFrom, to: S.cfg.nightTo === null ? NIGHT_DEF.to : S.cfg.nightTo}; }
+// The window never runs past 07:00: from then shift M writes on the next day's sheet. Counted from 07:00 (the start
+// of the sheet's day), it has to end after it starts, no later than 07:00, and not inside 07:00–15:00 of the next
+// morning (an end like 08:00). The same check is in firestore.rules. A stored window that breaks it is cut at 07:00.
+const nightWinOk = (from, to) => { const f = dayOff(from), t = dayOff(to) || 1440; return from !== to && f < t && t > 480; };
+function nightWin(){
+  const w = {from: S.cfg.nightFrom === null ? NIGHT_DEF.from : S.cfg.nightFrom, to: S.cfg.nightTo === null ? NIGHT_DEF.to : S.cfg.nightTo};
+  if (!nightWinOk(w.from, w.to)) w.to = STARTS.m * 60;
+  return nightWinOk(w.from, w.to) ? w : {from: NIGHT_DEF.from, to: NIGHT_DEF.to};
+}
 function nightOpenNow(){
-  const w = nightWin(), x = clock().mins;
-  return w.from === w.to ? false : (w.from < w.to ? (x >= w.from && x < w.to) : (x >= w.from || x < w.to));
+  const w = nightWin(), x = dayOff(clock().mins), f = dayOff(w.from), t = dayOff(w.to) || 1440;
+  return f < t && x >= f && x < t;
 }
 function canEditNight(unit){
   if (S.role === "admin") return true;
@@ -2117,6 +2174,7 @@ async function onNightWin(){
   const p = id => { const m = /^(\d{1,2}):(\d{2})/.exec($(id).value || ""); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; };
   const from = p("n-from"), to = p("n-to"), msg = $("n-winmsg");
   if (from === null || to === null || from === to) { msg.textContent = "اختر وقتين مختلفين."; return; }
+  if (!nightWinOk(from, to)) { msg.textContent = "آخر وقت 07:00: بعدها شفت M يكتب على تاريخ بكرة. اختر نهاية قبل 07:00 أو عندها، وبعد وقت البداية."; return; }
   try { await commit(FB.setDoc(FB.doc(db, "config", "main"), {nightFrom: from, nightTo: to}, {merge:true})); msg.textContent = "انحفظ: " + minTxt(from) + " – " + minTxt(to); }
   catch (e) { msg.textContent = "ما انحفظ الوقت."; }
 }
@@ -2251,7 +2309,7 @@ async function exportBackup(){
   if (!db || S.role !== "admin") return;
   const btn = $("x-backup"); btn.disabled = true; xmsg("يجهز النسخة…"); $("bk-get").disabled = true;
   try {
-    const out = {app:"Reading", at:new Date().toISOString(), collections:{}};
+    const out = {app:"Reading", at:new Date(nowMs()).toISOString(), collections:{}};
     for (const c of BACKUP_COLS) {
       const docs = {};
       try { const snap = await FB.getDocs(FB.collection(db, c)); snap.forEach(d => { docs[d.id] = plain(d.data()); }); }
@@ -2259,10 +2317,10 @@ async function exportBackup(){
       out.collections[c] = docs;
     }
     const url = URL.createObjectURL(new Blob([JSON.stringify(out)], {type:"application/json"}));
-    const a = document.createElement("a"); a.href = url; a.download = "Reading-backup-" + ymd(new Date()) + ".json"; document.body.appendChild(a); a.click(); a.remove();
+    const a = document.createElement("a"); a.href = url; a.download = "Reading-backup-" + ymd(kw()) + ".json"; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
     xmsg("نزلت النسخة الاحتياطية: " + Object.keys(out.collections.sheets).length + " ورقة.", true);
-    S.cfg.lastBackup = Date.now(); renderBackupNote(); $("bk-msg").textContent = "";
+    S.cfg.lastBackup = nowMs(); renderBackupNote(); $("bk-msg").textContent = "";
     commit(FB.setDoc(FB.doc(db, "config", "main"), {lastBackup: FB.serverTimestamp()}, {merge:true})).catch(() => {});
     return true;
   } catch (err) { xmsg("ما قدرنا نسوي النسخة. جرّب مرة ثانية."); $("bk-msg").textContent = "ما قدرنا نسوي النسخة. جرّب مرة ثانية."; return false; }
@@ -2320,7 +2378,7 @@ async function loadLog(){
 }
 function renderLog(){
   seg("seg-logmode", [{k:"date", t:"ورقة " + ltr(dmy(S.date || todaySheet()))}, {k:"recent", t:"آخر التعديلات"}], S.log.mode, "logmode");
-  const when = ms => isNum(ms) ? dmy(ymd(new Date(ms))).slice(0, 5) + " " + hm(ms) : "";
+  const when = ms => isNum(ms) ? dmy(ymd(kw(ms))).slice(0, 5) + " " + hm(ms) : "";
   const v = x => isNum(x) ? fmt(x) : "—";
   $("log-table").innerHTML = `<thead><tr><th>وقت التعديل</th><th>الحساب</th><th>الورقة</th><th>المقطرة</th><th>الوقت</th><th>البند</th><th>من</th><th>إلى</th></tr></thead><tbody>` +
     S.log.rows.map(r => `<tr><td dir="ltr">${esc(when(r.at))}</td><td>${esc(accName(r.by))}</td><td dir="ltr">${esc(r.date ? dmy(r.date) : "")}</td><td>${esc(r.unit || "")}</td>` +
@@ -2366,14 +2424,14 @@ async function saveArchive(month, data, old){
   const meta = {month, year:Number(month.slice(0, 4)), parts:parts.length, n:cov.total, nn, fp:fingerprint(data), at:FB.serverTimestamp(), by:"admin"};
   b.set(FB.doc(db, "archive", month), meta);
   await commit(b.commit());
-  return Object.assign({}, meta, {at:Date.now()});
+  return Object.assign({}, meta, {at:nowMs()});
 }
 const cleanMeta = x => x && typeof x.month === "string" ? {month:x.month, parts:Number(x.parts) || 0, n:Number(x.n) || 0, nn:Number(x.nn) || 0, fp:String(x.fp || ""), at:msOf(x.at)} : null;
 // Once a day: the month just finished (and the one before) get a saved copy, or an updated one when readings
 // were added or changed after it was saved. A copy is never replaced by one with fewer readings.
 async function autoArchive(){
   if (S.role !== "admin" || !db) return;
-  const today = ymd(new Date()); if (ls("dcr.arch.auto") === today) return;
+  const today = ymd(kw()); if (ls("dcr.arch.auto") === today) return;
   const cur = monthOf(todaySheet());
   try {
     for (const month of [prevMonth(cur), prevMonth(prevMonth(cur))]) {
@@ -2400,7 +2458,7 @@ async function loadArchive(){
 }
 const MONTH_EN = ["JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE","JULY","AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER"];
 const ltr = t => "\u2066" + t + "\u2069";
-const dayOf = ms => ltr(dmy(ymd(new Date(ms))));
+const dayOf = ms => ltr(dmy(ymd(kw(ms))));
 const monthTitle = m => MONTH_EN[Number(m.slice(5)) - 1] + " " + m.slice(0, 4);
 function renderArchive(){
   if (S.view !== "arch") return;
@@ -2484,7 +2542,7 @@ function archFiles(kind){
   try {
     if (kind === "xlsx") download("Reading-" + month + ".xlsx", makeXlsx(monthBook(data.sheets)), amMsg);
     else if (kind === "dist") { const out = buildDistillerSheet({month, sheets:data.sheets, night:data.night}); download(sheetFileName(month), out.bytes, amMsg); }
-    else download("Reading-" + month + ".json", new TextEncoder().encode(JSON.stringify({app:"Reading", month, at:new Date().toISOString(), source:S.arch.src, data})), amMsg, "application/json");
+    else download("Reading-" + month + ".json", new TextEncoder().encode(JSON.stringify({app:"Reading", month, at:new Date(nowMs()).toISOString(), source:S.arch.src, data})), amMsg, "application/json");
   } catch (e) { console.error(e); amMsg("ما قدرنا نجهز الملف. جرّب مرة ثانية."); }
 }
 
@@ -2493,10 +2551,10 @@ const BACKUP_EVERY = 7 * 864e5;
 function renderBackupNote(){
   const el = $("bkcard");
   if (S.role !== "admin" || !S.cfgLoaded) { el.hidden = true; return; }
-  const last = S.cfg.lastBackup, due = !last || Date.now() - last >= BACKUP_EVERY;
+  const last = S.cfg.lastBackup, due = !last || nowMs() - last >= BACKUP_EVERY;
   el.hidden = !due;
   if (due && !$("bk-get").disabled) $("bk-msg").textContent = last
-    ? "صار " + Math.floor((Date.now() - last) / 864e5) + " يوم من آخر نسخة احتياطية (" + dayOf(last) + "). نزّل نسخة جديدة كل أسبوع واحفظها بمكان ثاني غير هالجهاز."
+    ? "صار " + Math.floor((nowMs() - last) / 864e5) + " يوم من آخر نسخة احتياطية (" + dayOf(last) + "). نزّل نسخة جديدة كل أسبوع واحفظها بمكان ثاني غير هالجهاز."
     : "ما في نسخة احتياطية مسجلة للحين. نزّل وحدة واحفظها بمكان ثاني غير هالجهاز. التنبيه يرجع كل أسبوع.";
   if (S.view === "arch") renderArchive();
 }
@@ -2636,7 +2694,7 @@ const liveFresh = (x, now) => !!x && typeof x.a === "string" && isNum(msOf(x.t))
 // seats of this account held now by other devices (or by anyone, for the count on the sign-in page)
 function liveTaken(k, acct, all){
   if (!L.docs) return 0;
-  const now = Date.now();
+  const now = nowMs();
   return liveIds(k).filter(id => { const x = L.docs[id]; return liveFresh(x, now) && x.a === acct && (all || x.sid !== SID); }).length;
 }
 const fullMsg = k => k === "admin"
@@ -2659,7 +2717,20 @@ function renderLive(){
   }
   el.innerHTML = h;
 }
-const liveSet = id => FB.setDoc(FB.doc(db, "live", id), {a:L.acct, sid:SID, t:FB.serverTimestamp()});
+// Each write of the seat also sets the clock: once the server confirms it, the stored t is the server's time of
+// the write, so server − device ≈ t − (the middle of send and confirm). A slow answer (offline) is not used.
+async function liveSet(id){
+  const ref = FB.doc(db, "live", id), t0 = Date.now();
+  await FB.setDoc(ref, {a:L.acct, sid:SID, t:FB.serverTimestamp()});
+  const t1 = Date.now();
+  if (t1 - t0 > 8000) return;
+  FB.getDocFromCache(ref).then(s => {
+    const x = s.exists() && !s.metadata.hasPendingWrites ? s.data() : null, t = x && x.sid === SID ? msOf(x.t) : null;
+    if (!isNum(t)) return;
+    const was = SKEW; setSkew(t - (t0 + t1) / 2, true);
+    if (Math.abs(SKEW - was) > 20000 && !$("app").hidden) applyClock(false);   // a big correction: period and sheet follow at once
+  }).catch(() => {});
+}
 // Take a seat for the signed-in account: this device's own seat first, then a free one.
 // "ok", "full", or "offline" (no network: the app opens and the seat is taken when it returns).
 async function claimLive(){
@@ -2672,7 +2743,7 @@ async function claimLive(){
     if (!snaps) return "offline";
     snaps.forEach(x => { if (x.exists()) cur[x.id] = x.data(); });
   } catch (e) { return "offline"; }
-  const now = Date.now(), held = id => liveFresh(cur[id], now) && cur[id].a === L.acct && cur[id].sid !== SID;
+  const now = nowMs(), held = id => liveFresh(cur[id], now) && cur[id].a === L.acct && cur[id].sid !== SID;
   const order = ids.filter(id => cur[id] && cur[id].sid === SID).concat(ids.filter(id => !(cur[id] && cur[id].sid === SID) && !held(id)), ids.filter(held));
   for (const id of order) {
     try {
@@ -2980,8 +3051,10 @@ async function boot(){
     catch (e) { db = FB.getFirestore(app); }
   }
   catch (e) { return fatal("بيانات Firebase بملف config.js فيها غلط."); }
+  await Promise.race([skewFromHttp(), sleep(2500)]);         // the server's time before any duty check
   FB.onAuthStateChanged(auth, onAuth);
   setInterval(() => {
+    skewFromHttp();
     if (!idleOut()) applyClock(false);
     renderMissing();
     if (!S.role && !$("view-login").hidden) renderAcc();
