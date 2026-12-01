@@ -154,6 +154,10 @@ form.idle .rows{opacity:.55}
 .danger{min-height:44px;padding:0 14px;border:1px solid var(--bad);border-radius:8px;background:transparent;color:var(--bad)}
 .fmsg{margin:0;font-size:.875rem;color:var(--bad);flex:1 1 220px}
 .fmsg.good{color:var(--ok)}
+.kept-btn{border-color:var(--bad);color:var(--bad);font-weight:700}
+.keptcard .kept th,.keptcard .kept td{white-space:nowrap;text-align:left;font-size:.8125rem;padding:6px 8px;vertical-align:top}
+.keptcard .kept td.vals{white-space:normal;min-width:280px;max-width:520px;line-height:1.6}
+.keptcard .kept td.why{color:var(--bad)}
 .fmsg.note{color:var(--muted)}
 
 .tiles{display:grid;grid-template-columns:1.3fr repeat(3,1fr);gap:12px}
@@ -371,6 +375,7 @@ form.ro .num-in{background:transparent;border-style:dashed}
     <div class="who" id="who" hidden>
       <span class="badge" id="badge"></span>
       <span class="conn" id="conn" data-state="loading">يتصل…</span>
+      <button type="button" class="ghost sm kept-btn" id="kept-open" hidden>ما انرفعت <span id="kept-n" dir="ltr"></span></button>
       <button type="button" class="ghost sm" id="pw-open" hidden>كلمات السر</button>
       <button type="button" class="ghost sm" id="logout">خروج</button>
     </div>
@@ -397,6 +402,17 @@ form.ro .num-in{background:transparent;border-style:dashed}
       <span class="fmsg" id="pw-msg" role="alert"></span>
     </div>
   </form>
+
+  <section class="card keptcard" id="keptcard" hidden>
+    <div class="cardhead"><h2>قراءات ما انرفعت</h2><p class="hint" id="kept-hint"></p></div>
+    <div class="scroller"><table class="week kept" id="kept-table" dir="ltr"></table></div>
+    <div class="exports">
+      <button type="button" class="primary" id="kept-copy">نسخ كنص</button>
+      <button type="button" class="ghost" id="kept-file">تنزيل ملف</button>
+      <button type="button" class="ghost" id="kept-close">إغلاق</button>
+      <span class="fmsg" id="kept-msg" role="status"></span>
+    </div>
+  </section>
 
   <section class="card login" id="view-login" hidden>
     <h2>تسجيل الدخول</h2>
@@ -930,6 +946,7 @@ function fillForm(){
   $("swtg").textContent = "sheet " + GROUP_LABEL[g];
   S.form.dirty = false; S.form.swtDirty = false;
   logBase("form", e ? e.v : null, swtIn(S.docs, g));
+  S.form.sent = baseOf(e ? e.v : null, ITEM_KEYS); S.form.sentSwt = isNum(swtIn(S.docs, g)) ? swtIn(S.docs, g) : null;
   S.form.key = S.date + "|" + S.unit + "|" + S.slot; S.form.filledFor = S.form.key + "|" + (S.loaded ? 1 : 0);
   $("fh-unit").textContent = S.unit; $("fh-slot").textContent = SLOT_LABEL[S.slot];
   resetDel(); renderStatus(); renderPrev(); renderMeta();
@@ -1364,7 +1381,9 @@ function renderNotice(){
   if (S.fatal) { t = S.fatal; kind = "bad"; }
   else if (S.failed === "permission-denied") { t = "قاعدة البيانات رفضت هالحساب. المشرف يتأكد إن قواعد الحماية (Rules) منسوخة من ملف firestore.rules."; kind = "bad"; }
   else if (S.failed) { t = "ما قدرنا نجيب القراءات. حدّث الصفحة وجرّب مرة ثانية."; kind = "bad"; }
-  else if (S.ended) t = "خلص وقت دوام شفتك. بنطلعك من الحساب أول ما يرجع النت عشان ترتفع القراءات، فلا تسكر الصفحة.";
+  else if (S.flushing) t = "يرفع القراءات قبل الخروج… لا تسكر الصفحة.";
+  else if (S.ended) t = "خلص وقت دوام شفتك. بنطلعك من الحساب أول ما ترتفع كل القراءات، فلا تسكر الصفحة.";
+  else if (S.outHeld) { t = "في قراءات ما ارتفعت للحين، فما طلعناك من الحساب. لا تسكر الصفحة وتأكد من النت، وجرّب الخروج مرة ثانية."; kind = "bad"; }
   else if (S.stale) t = "ما في نت الحين. اللي تسجله ينحفظ على الجهاز ويرتفع أول ما يرجع الاتصال. لو تسكرت، يرتفع أول ما تفتح البرنامج مرة ثانية.";
   el.hidden = !t; el.textContent = t; el.dataset.kind = kind;
 }
@@ -1378,7 +1397,7 @@ function stopData(){
   S.night.docs = {}; S.night.loaded = false; S.night.dirty = false; S.night.swiDirty = false; S.sup.docs = {};
   S.cfgLoaded = false; S.arch = {year:0, meta:{}, loaded:false, open:"", data:null, src:"", live:null, busy:false}; S.log.rows = [];
   S.prevDay = {date:"", docs:{}}; S.nightY = {date:"", docs:{}}; CH.month = ""; CH.byDate = {}; CH.loaded = false;
-  S.docs = {}; S.stamps = {}; S.loaded = false; S.stale = false; S.failed = ""; S.ended = false; S.week = {key:"", by:{}}; S.monthly = ""; monthlyFor = "";
+  S.docs = {}; S.stamps = {}; S.loaded = false; S.stale = false; S.failed = ""; S.ended = false; S.outHeld = false; S.week = {key:"", by:{}}; S.monthly = ""; monthlyFor = "";
 }
 // The times a shift pressed "حفظ" on its last distiller. Only the admin can read them.
 function subscribeStamps(){
@@ -1449,60 +1468,215 @@ function setSaving(on){ S.form.saving = on; renderMeta(); }
 /* ---------- safety copy on the device ---------- */
 // Every reading written is also kept on this device (localStorage) until the server confirms it.
 // If the app hangs, the page is closed or the network drops, whatever is still unconfirmed is sent
-// again the next time this account opens the app. Each item is a merge of one distiller's reading,
-// so sending it twice changes nothing. "__ts__" stands for the server's time.
+// again the next time this account opens the app. Each item is a merge of only the boxes that changed
+// (p:1), so sending it again never writes an empty box over someone else's number. "__ts__" stands for the server's time.
 const TS = "__ts__";
-const SAFE_DAYS = 3;
+const SAFE_DAYS = 3, KEPT_DAYS = 30;
 const safeKey = () => "dcr.safe." + ((auth && auth.currentUser && auth.currentUser.email) || "x");
-function safeLoad(){ try { const x = JSON.parse(ls(safeKey()) || "{}"); return x && typeof x === "object" ? x : {}; } catch (e) { return {}; } }
-function safeStore(x){
+const keptKeyOf = sk => "dcr.kept." + sk.slice(9);
+function jget(k){ try { const x = JSON.parse(ls(k) || "{}"); return x && typeof x === "object" && !Array.isArray(x) ? x : {}; } catch (e) { return {}; } }
+function safeLoad(sk){ return jget(sk || safeKey()); }
+// Copies older than 3 days are not dropped: they move to the list of readings that did not go up.
+function safeStore(x, sk){
+  sk = sk || safeKey();
   const cut = Date.now() - SAFE_DAYS * 864e5;
-  for (const k in x) if (!(x[k] && x[k].t > cut)) delete x[k];
-  ls(safeKey(), JSON.stringify(x));
+  for (const k in x) if (!(x[k] && x[k].t > cut)) { if (x[k] && x[k].data) keepPut(sk, k, x[k], "old"); delete x[k]; }
+  ls(sk, JSON.stringify(x));
+}
+// Readings the server refused (or that never reached it) stay on the device for 30 days, in "dcr.kept.<account>".
+// One entry per distiller, time and reason: a reading refused again after more typing updates its entry.
+function keepPut(sk, k, it, why){
+  const kk = keptKeyOf(sk), kept = jget(kk), cut = Date.now() - KEPT_DAYS * 864e5, id = k + "|" + (why || "refused"), prev = kept[id];
+  const data = prev && prev.col === it.col && prev.id === it.id ? deepMerge(prev.data, it.data) : it.data;
+  kept[id] = Object.assign({}, it, {data, why: why || "refused", kt: Date.now()});
+  for (const x in kept) if (!(kept[x] && Math.max(kept[x].t || 0, kept[x].kt || 0) > cut)) delete kept[x];
+  ls(kk, JSON.stringify(kept));
+  renderKeptBtn();
+}
+const isObj = x => !!x && typeof x === "object" && !Array.isArray(x);
+function deepMerge(a, b){
+  if (!isObj(a) || !isObj(b)) return b;
+  const o = Object.assign({}, a);
+  for (const k in b) o[k] = isObj(o[k]) && isObj(b[k]) ? deepMerge(o[k], b[k]) : b[k];
+  return o;
 }
 function revive(x){
   if (x === TS) return FB.serverTimestamp();
   if (x && typeof x === "object" && !Array.isArray(x)) { const o = {}; for (const k in x) o[k] = revive(x[k]); return o; }
   return x;
 }
-// Writes one merge and keeps a copy until it is confirmed. key: one per distiller and time, so a newer edit replaces an older copy.
+// Writes one merge and keeps a copy until it is confirmed. key: one per distiller and time; a newer edit of
+// other boxes is merged into the copy that is still waiting, so nothing typed earlier is dropped.
 function safeSet(col, id, data, key){
-  const all = safeLoad(), t = Date.now();
-  all[key] = {col, id, data, t};
-  safeStore(all);
+  const sk = safeKey(), all = safeLoad(sk), t = Date.now(), prev = all[key];
+  all[key] = {col, id, data: prev && prev.p && prev.col === col && prev.id === id ? deepMerge(prev.data, data) : data, t, p:1};
+  safeStore(all, sk);
   const p = FB.setDoc(FB.doc(db, col, id), revive(data), {merge:true});
-  p.then(() => { const now = safeLoad(); if (now[key] && now[key].t === t) { delete now[key]; safeStore(now); } }).catch(() => {});
+  p.then(() => { const now = safeLoad(sk); if (now[key] && now[key].t === t) { delete now[key]; safeStore(now, sk); } })
+   .catch(err => {
+     if (!err || err.code !== "permission-denied") return;          // refused: shown in "قراءات ما انرفعت" at once
+     const now = safeLoad(sk); if (now[key] && now[key].t === t) { keepPut(sk, key, now[key], "refused"); delete now[key]; safeStore(now, sk); }
+   });
   return p;
 }
-function safeDrop(key){ const all = safeLoad(); if (all[key]) { delete all[key]; safeStore(all); } }
+function safeDrop(key, sk){ sk = sk || safeKey(); const all = safeLoad(sk); if (all[key]) { delete all[key]; safeStore(all, sk); } }
+// Copies made before only changed boxes were sent hold the whole form: their empty boxes are not sent again.
+function dropEmpty(col, data){
+  if (col === "sup" || !isObj(data) || !isObj(data.u)) return data;
+  const o = Object.assign({}, data), u = {};
+  const clean = e => { if (!isObj(e)) return null; const v = {}; for (const k in (isObj(e.v) ? e.v : {})) if (isNum(e.v[k])) v[k] = e.v[k]; return Object.keys(v).length ? Object.assign({}, e, {v}) : null; };
+  for (const unit in data.u) {
+    if (col === "sheets") { const sl = {}; for (const s in (isObj(data.u[unit]) ? data.u[unit] : {})) { const e = clean(data.u[unit][s]); if (e) sl[s] = e; } if (Object.keys(sl).length) u[unit] = sl; }
+    else { const e = clean(data.u[unit]); if (e) u[unit] = e; }
+  }
+  if (Object.keys(u).length) o.u = u; else delete o.u;
+  return o;
+}
+// A copy is older than what is on the server now when the server's entry changed after the copy was made:
+// those boxes are not written over; the device's numbers go to "قراءات ما انرفعت" instead.
+async function notNewer(it, data){
+  if (!isObj(data.u) || it.col === "sup") return {data, skipped:null};
+  let cur = null;
+  try { const snap = await Promise.race([FB.getDoc(FB.doc(db, it.col, it.id)), sleep(5000).then(() => null)]); cur = snap && snap.exists() ? snap.data() : null; } catch (e) {}
+  const cu = cur && isObj(cur.u) ? cur.u : null; if (!cu) return {data, skipped:null};
+  const out = JSON.parse(JSON.stringify(data)), skip = JSON.parse(JSON.stringify(data)); let any = false;
+  const pairs = [];
+  for (const unit in out.u) {
+    if (it.col === "sheets") { for (const s in out.u[unit]) pairs.push([out.u[unit][s], cu[unit] && cu[unit][s], skip.u[unit][s]]); }
+    else pairs.push([out.u[unit], cu[unit], skip.u[unit]]);
+  }
+  for (const [mine, srv, sk] of pairs) {
+    if (!isObj(mine) || !isObj(mine.v) || !isObj(srv) || !isObj(srv.v)) { if (isObj(sk)) sk.v = {}; continue; }
+    const at = msOf(srv.at), keepV = {};
+    for (const k in mine.v) {
+      const a = srv.v[k], b = mine.v[k];
+      const differs = !(a === b || (isNum(a) && isNum(b) && Math.abs(a - b) < 1e-9));
+      if (differs && isNum(a) && at && at > it.t) { keepV[k] = b; delete mine.v[k]; any = true; }
+    }
+    if (isObj(sk)) sk.v = keepV;
+  }
+  return {data: out, skipped: any ? skip : null};
+}
 // On sign-in: send again what this device kept and the server never confirmed.
 async function safeReplay(){
   if (!db) return;
-  const all = safeLoad(), keys = Object.keys(all);
+  const sk = safeKey(), all = safeLoad(sk), keys = Object.keys(all);
   if (!keys.length) return;
   let ok = 0, bad = 0;
   // the first-write time is not sent again: the copy may be hours old
   const noFirst = x => { if (!x || typeof x !== "object" || Array.isArray(x)) return x; const o = {}; for (const k in x) if (k !== "f") o[k] = noFirst(x[k]); return o; };
   for (const k of keys) {
-    const it = all[k]; if (!it || !it.col || !it.id || !it.data) { safeDrop(k); continue; }
+    const it = all[k]; if (!it || !it.col || !it.id || !it.data) { safeDrop(k, sk); continue; }
+    const r = await notNewer(it, it.p ? it.data : dropEmpty(it.col, it.data));
+    if (r.skipped) keepPut(sk, k, Object.assign({}, it, {data: dropEmpty(it.col, r.skipped), p:1}), "newer");
+    const send = noFirst(r.data);
+    if (!isObj(send.u) && !("swt" in send) && !("swi" in send) && it.col !== "sup") { safeDrop(k, sk); continue; }
     try {
-      const how = await commit(FB.setDoc(FB.doc(db, it.col, it.id), revive(noFirst(it.data)), {merge:true}));
-      if (how === "ok") { ok++; safeDrop(k); }
+      const how = await commit(FB.setDoc(FB.doc(db, it.col, it.id), revive(send), {merge:true}));
+      if (how === "ok") { ok++; safeDrop(k, sk); }
     } catch (err) {
-      // refused (its duty time is over): not tried again, but still kept on the device for 30 days
-      bad++; safeDrop(k);
-      try { const kk = "dcr.kept." + safeKey().slice(9), kept = JSON.parse(ls(kk) || "{}"), cut = Date.now() - 30 * 864e5;
-        kept[k + "|" + it.t] = it; for (const x in kept) if (!(kept[x] && kept[x].t > cut)) delete kept[x]; ls(kk, JSON.stringify(kept)); } catch (e) {}
+      // refused (its duty time is over): not tried again, but kept on the device for 30 days
+      bad++; safeDrop(k, sk); keepPut(sk, k, it, "refused");
     }
   }
   if (ok) toast("رجعنا رفعنا " + ok + " قراءة كانت محفوظة على الجهاز ✓");
-  if (bad) toast(bad + " قراءة محفوظة على الجهاز ما قبلتها قاعدة البيانات (خلص وقت الدوام). المشرف يقدر يدخلها.");
+  if (bad) toast(bad + " قراءة محفوظة على الجهاز ما قبلتها قاعدة البيانات (خلص وقت الدوام). تلقاها بزر \"ما انرفعت\".");
+}
+
+/* ---------- readings that did not go up ("قراءات ما انرفعت") ---------- */
+// What the server refused, or never confirmed, stays on this device. A shift sees its own; the admin, signed in
+// on the same device, sees every account's (and copies of other accounts that are still waiting to go up).
+const WHY = {refused:"رفضتها قاعدة البيانات", old:"ما وصلت خلال 3 أيام", newer:"انكتب بعدها رقم ثاني", waiting:"ما تأكد وصولها للحين"};
+const SLOT_ORDER = ["0800","1200","1600","2000","0100","0500","N",""];
+function lsKeys(){ const out = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k) out.push(k); } } catch (e) {} return out; }
+function keptRows(){
+  if (!S.role) return [];
+  const mine = safeKey(), admin = S.role === "admin", rows = [];
+  for (const k of lsKeys()) {
+    const kept = k.startsWith("dcr.kept."), safe = k.startsWith("dcr.safe.");
+    if (!kept && !safe) continue;
+    const sk = "dcr.safe." + k.slice(9);
+    if (!admin && sk !== mine) continue;
+    if (safe && (sk === mine || !admin)) continue;           // this account's own copies are going up right now
+    const acc = k.slice(9).split("@")[0], all = jget(k);
+    for (const id in all) {
+      const it = all[id], d = it && it.data; if (!isObj(d)) continue;
+      const why = kept ? (it.why || "refused") : "waiting", base = {acc, date: String(d.date || ""), t: it.t || 0, why, col: it.col};
+      const u = isObj(d.u) ? d.u : {};
+      for (const unit in u) {
+        if (it.col === "sheets") { for (const sl in (isObj(u[unit]) ? u[unit] : {})) { const e = u[unit][sl]; if (isObj(e)) rows.push(Object.assign({}, base, {type:"Reading", slot:sl, unit, s:e.s || "", v: isObj(e.v) ? e.v : {}})); } }
+        else if (it.col === "night") { const e = u[unit]; if (isObj(e)) rows.push(Object.assign({}, base, {type:"Night Reading", slot:"N", unit, s:e.s || "", v: isObj(e.v) ? e.v : {}})); }
+        else if (it.col === "sup") rows.push(Object.assign({}, base, {type:"قراءات المشرف", slot:"", unit, s:"", v: isObj(u[unit]) ? u[unit] : {}}));
+      }
+      if ("swt" in d) rows.push(Object.assign({}, base, {type:"Reading", slot:"", unit: "Sheet " + (GROUP_LABEL[d.g] || ""), s:"", v:{swt:d.swt}}));
+      if ("swi" in d) rows.push(Object.assign({}, base, {type:"Night Reading", slot:"N", unit: "DCR " + (d.dcr || ""), s:"", v:{swi:d.swi}}));
+    }
+  }
+  rows.sort((a, b) => a.date.localeCompare(b.date) || SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot) || a.unit.localeCompare(b.unit) || a.t - b.t);
+  return rows;
+}
+const keptTime = r => r.slot === "N" ? "Night" : (SLOT_LABEL[r.slot] || "");
+const keptAcc = r => r.acc === "admin" ? "admin" : (/^[12][a-z]$/.test(r.acc) ? r.acc[1].toUpperCase() + " · DCR " + r.acc[0] : r.acc);
+function keptName(r, k){
+  if (k === "swt") return "Sea Water Temperature";
+  if (k === "swi") return "S.W Inlet Temp (00:00)";
+  if (r.col === "night") { const f = NIGHT_FIELDS.find(x => x[0] === k); return f ? f[1] : k; }
+  if (r.col === "sup") return k;
+  const it = ITEMS.find(x => String(x[0]) === String(k)); return it ? it[0] + " " + it[1] : k;
+}
+const keptVals = r => Object.keys(r.v).map(k => keptName(r, k) + ": " + (isNum(r.v[k]) ? fmt(r.v[k]) : "(فاضي)"));
+const stampTxt = t => { if (!t) return ""; const d = new Date(t); return ymd(d) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+function renderKeptBtn(){
+  const b = $("kept-open"); if (!b) return;
+  const n = keptRows().length;
+  b.hidden = !n; $("kept-n").textContent = n ? "(" + n + ")" : "";
+  if (!n && !$("keptcard").hidden) $("keptcard").hidden = true;
+  else if (!$("keptcard").hidden) renderKept();
+}
+function renderKept(){
+  const rows = keptRows();
+  $("kept-hint").textContent = (S.role === "admin" ? "كل الحسابات اللي دخلت من هالجهاز. " : "") +
+    "هذي قراءات محفوظة على هالجهاز بس وما وصلت قاعدة البيانات. انسخها أو نزلها، والمشرف يدخلها. تظل هني 30 يوم.";
+  $("kept-table").innerHTML = `<thead><tr><th>Date</th><th>Time</th><th>Unit</th><th>Shift</th><th>Account</th><th>Type</th><th>Readings</th><th>Saved on device</th><th>Why</th></tr></thead><tbody>` +
+    rows.map(r => `<tr><td>${esc(r.date ? dmy(r.date) : "")}</td><td>${esc(keptTime(r))}</td><td>${esc(r.unit)}</td><td>${esc(r.s)}</td><td>${esc(keptAcc(r))}</td><td>${esc(r.type)}</td>` +
+      `<td class="vals">${keptVals(r).map(esc).join("<br>")}</td><td>${esc(stampTxt(r.t))}</td><td class="why" dir="rtl">${esc(WHY[r.why] || r.why)}</td></tr>`).join("") + `</tbody>`;
+}
+function toggleKept(show){
+  const el = $("keptcard"), open = show === undefined ? el.hidden : show;
+  el.hidden = !open; $("kept-msg").textContent = "";
+  if (open) { renderKept(); el.scrollIntoView({block:"start"}); }
+}
+function keptText(){
+  return keptRows().map(r => [r.date ? dmy(r.date) : "", keptTime(r), r.unit, r.s ? "Shift " + r.s : "", keptAcc(r), r.type].filter(Boolean).join(" · ") +
+    "\n" + keptVals(r).join("\n") + "\n(" + (WHY[r.why] || r.why) + " · " + stampTxt(r.t) + ")").join("\n\n");
+}
+async function onKeptCopy(){
+  const m = $("kept-msg");
+  try { await navigator.clipboard.writeText(keptText()); m.textContent = "انسخت."; m.classList.add("good"); }
+  catch (e) { m.textContent = "ما قدرنا ننسخ. نزلها بملف."; m.classList.remove("good"); }
+}
+function onKeptFile(){
+  const rows = keptRows(), keys = [];
+  for (const r of rows) for (const k of Object.keys(r.v)) { const n = keptName(r, k); if (!keys.includes(n)) keys.push(n); }
+  const q = x => { const t = String(x === null || x === undefined ? "" : x); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const head = ["Date", "Time", "Unit", "Shift", "Account", "Type", "Saved on device", "Why"].concat(keys);
+  const lines = [head.map(q).join(",")].concat(rows.map(r => {
+    const byName = {}; for (const k of Object.keys(r.v)) byName[keptName(r, k)] = isNum(r.v[k]) ? fmt(r.v[k]) : "(empty)";
+    return [r.date ? dmy(r.date) : "", keptTime(r), r.unit, r.s, keptAcc(r), r.type, stampTxt(r.t), WHY[r.why] || r.why].concat(keys.map(k => byName[k] || "")).map(q).join(",");
+  }));
+  download("Reading-not-uploaded-" + ymd(new Date()) + ".csv", "﻿" + lines.join("\r\n"), t => { $("kept-msg").textContent = t; $("kept-msg").classList.add("good"); }, "text/csv;charset=utf-8");
 }
 
 /* ---------- autosave ---------- */
 // Readings are stored right away: a moment after typing stops, when a box is left, and before moving
 // to another distiller, time or day. The "حفظ" button on the last distiller only records when the shift finished.
 const AUTO_NOTE = "الحفظ تلقائي";
+// Only the boxes that changed since the form opened (or since they were last sent) are written. Two people
+// filling the same distiller and time on two devices then never write an empty box over each other's numbers.
+const sameNum = (a, b) => (a === null || a === undefined) ? (b === null || b === undefined) : (isNum(b) && Math.abs(a - b) < 1e-9);
+function baseOf(v, keys){ const o = {}; for (const k of keys) o[k] = v && isNum(v[k]) ? v[k] : null; return o; }
+function changedOnly(base, v, keys){ const o = {}; for (const k of keys) if (!sameNum(base ? base[k] : null, v[k])) o[k] = v[k]; return o; }
+const ITEM_KEYS = ITEMS.map(it => it[0]);
 let saveT = 0, savingP = null;
 function stat(t, kind){ const el = $("fmsg"); el.textContent = t || ""; el.classList.toggle("good", kind === "good"); el.classList.toggle("note", kind === "note"); }
 function touchForm(swt){
@@ -1529,18 +1703,21 @@ async function doSave(){
   if (f.bad) { stat("في خانة قيمتها مو رقم. صحّحها عشان تنحفظ.", "bad"); return "invalid"; }
   if (!S.shift) { stat("اختر الشفت أول عشان تنحفظ القراءة.", "bad"); $("seg-shift").classList.add("need"); return "noshift"; }
   const data = {date, month:monthOf(date), g};
-  if (S.form.dirty && f.filled) {
+  const sent = S.form.sent || (S.form.sent = baseOf(null, ITEM_KEYS)), part = changedOnly(sent, f.v, ITEM_KEYS), was = {};
+  if (S.form.dirty && f.filled && Object.keys(part).length) {
     // server time: "at" is the last change, "f" the first time this reading was written (kept by the merge)
-    const e = {s:S.shift, st:"run", v:f.v, by: S.role === "admin" ? "admin" : S.dcr + S.shift.toLowerCase(), at:TS};
+    const e = {s:S.shift, st:"run", v:part, by: S.role === "admin" ? "admin" : S.dcr + S.shift.toLowerCase(), at:TS};
     if (!entryOf(unit, slot)) e.f = TS;
     data.u = {[unit]:{[slot]:e}};
   }
-  if (S.form.swtDirty) data.swt = f.sw;
+  if (S.form.swtDirty && !sameNum(S.form.sentSwt === undefined ? null : S.form.sentSwt, f.sw)) data.swt = f.sw;
   if (!data.u && !("swt" in data)) { if (S.form.rev === rev) S.form.dirty = false; stat(AUTO_NOTE, "note"); return "empty"; }
   setSaving(true); stat("يحفظ…", "note");
   try {
     // merge: only this distiller and time are written, so two people saving on one sheet never overwrite each other
     const p = safeSet("sheets", sheetId(date, g), data, "sheets|" + date + "|" + unit + "|" + slot + (data.u ? "" : "|swt"));
+    if (data.u) for (const k in part) { was[k] = sent[k]; sent[k] = part[k]; }        // sent: the next save sends only what changes after this
+    if ("swt" in data) { was.swt = S.form.sentSwt; S.form.sentSwt = f.sw; }
     logWrite("form", {kind:"sheet", date, unit, slot, s:S.shift},
       (data.u ? changes(LOGB.form.v, f.v, ITEMS.map(it => it[0])) : []).concat("swt" in data ? changes({swt:LOGB.form.swt}, {swt:f.sw}, ["swt"]) : []), key);
     const how = await commit(p);
@@ -1550,6 +1727,7 @@ async function doSave(){
     }
     return how;
   } catch (err) {
+    if (S.form.key === key) { for (const k in was) { if (k === "swt") S.form.sentSwt = was.swt; else sent[k] = was[k]; } }   // not stored: send them again next time
     if (S.form.key === key) stat(errText(err), "bad"); else toast("ما انحفظت قراءة " + unit + ". ارجع لها وتأكد منها.");
     return "error";
   } finally {
@@ -1654,12 +1832,9 @@ async function endShift(){
   if (ending || S.role !== "shift" || !auth) return;
   ending = true;
   try {
-    if (S.form.dirty || S.form.swtDirty) await Promise.race([saveNow(), sleep(4000)]);   // the last typing is still stored
-    if (S.night.dirty || S.night.swiDirty) await Promise.race([nightSaveNow(), sleep(4000)]);
-    if (S.stale) { S.ended = true; renderNotice(); return; }                          // offline: wait, so nothing waiting to upload is lost
-    S.loginMsg = "خلص وقت دوام شفت " + S.shift + ". " + offDuty(S.shift, duty()).split(". ")[1];
-    S.form.dirty = false; S.form.swtDirty = false;
-    await signOutNow();
+    S.ended = true; renderNotice();
+    if (S.stale) return;                                     // offline: wait, so nothing waiting to upload is lost (tried again every 30 s)
+    await signOutNow("خلص وقت دوام شفت " + S.shift + ". " + offDuty(S.shift, duty()).split(". ")[1]);
   } finally { ending = false; }
 }
 const VIEWS = ["entry", "night", "review", "sup", "arch", "log"];
@@ -1796,6 +1971,7 @@ function fillNight(){
   $("n-unit").textContent = unit;
   N.dirty = false; N.swiDirty = false;
   logBase("night", e ? e.v : null, sw.own);
+  N.sent = baseOf(e ? e.v : null, NIGHT_KEYS); N.sentSwi = isNum(sw.own) ? sw.own : null;
   N.key = S.date + "|" + unit; N.filledFor = N.key + "|" + (N.loaded ? 1 : 0);
   renderNightCalc(pre ? readNight().v : (e ? e.v : null)); renderNightMeta(); markNightFar();
 }
@@ -1880,18 +2056,24 @@ async function nightDoSave(){
   if (f.bad) { nmsg("في خانة قيمتها مو رقم. صحّحها عشان تنحفظ.", "bad"); return "invalid"; }
   if (!canEditNight(unit)) { nmsg("Night Reading مقفلة الحين، ما انحفظت.", "bad"); return "error"; }
   const swiDcr = nightSwi().dcr, jobs = [];
-  if (N.dirty) {
+  // only the boxes that changed since the form opened (or were last sent)
+  const sent = N.sent || (N.sent = baseOf(null, NIGHT_KEYS)), part = changedOnly(sent, f.v, NIGHT_KEYS), was = {};
+  const swiCh = N.swiDirty && !sameNum(N.sentSwi === undefined ? null : N.sentSwi, f.swi);
+  const putU = N.dirty && Object.keys(part).length > 0;
+  if (putU) {
     const dcr = dcrOf(unit), data = {date, month:monthOf(date), dcr};
     const sh = S.role === "admin" ? rotaShift(date, "n") : S.shift;
-    const e = {v:f.v, s:sh, by: S.role === "admin" ? "admin" : S.dcr + S.shift.toLowerCase(), at:TS};
+    const e = {v:part, s:sh, by: S.role === "admin" ? "admin" : S.dcr + S.shift.toLowerCase(), at:TS};
     if (!nightFilled(nightEntry(unit))) e.f = TS;
     data.u = {[unit]: e};
-    if (N.swiDirty && swiDcr === dcr) { data.swi = f.swi; }
+    if (swiCh && swiDcr === dcr) { data.swi = f.swi; }
     jobs.push(safeSet("night", date + "_" + dcr, data, "night|" + date + "|" + unit));
   }
-  if (N.swiDirty && !(N.dirty && swiDcr === dcrOf(unit)))
+  if (swiCh && !(putU && swiDcr === dcrOf(unit)))
     jobs.push(safeSet("night", date + "_" + swiDcr, {date, month:monthOf(date), dcr:swiDcr, swi:f.swi}, "night|" + date + "|swi" + swiDcr));
-  if (!jobs.length) return "empty";
+  if (!jobs.length) { if (N.rev === rev) { N.dirty = false; N.swiDirty = false; } return "empty"; }
+  if (putU) for (const k in part) { was[k] = sent[k]; sent[k] = part[k]; }
+  if (swiCh) { was.__swi = N.sentSwi; N.sentSwi = f.swi; }
   logWrite("night", {kind:"night", date, unit, slot:"", s: S.role === "admin" ? rotaShift(date, "n") : S.shift},
     (N.dirty ? changes(LOGB.night.v, f.v, NIGHT_KEYS) : []).concat(N.swiDirty ? changes({swi:LOGB.night.swt}, {swi:f.swi}, ["swi"]) : []), key);
   N.saving = true;
@@ -1903,6 +2085,7 @@ async function nightDoSave(){
     }
     return how;
   } catch (err) {
+    if (N.key === key) { for (const k in was) { if (k === "__swi") N.sentSwi = was.__swi; else sent[k] = was[k]; } }
     if (N.key === key) nmsg(errText(err), "bad"); else toast("ما انحفظت Night Reading حق " + unit + ".");
     return "error";
   } finally {
@@ -2372,12 +2555,12 @@ function touch(force){
   lastActive = Date.now();
   if (force || lastActive - lastStored > 10000) { lastStored = lastActive; ls("dcr.active", String(lastActive)); }
 }
+const IDLE_MSG = "طلعناك من الحساب لأن الصفحة بقت نص ساعة بدون استخدام. اكتب كلمة السر وادخل مرة ثانية.";
+const isIdle = () => S.role === "shift" && !!auth && !S.stale && !S.form.saving && Date.now() - lastActive >= IDLE_MS;   // offline: wait, so nothing waiting to upload is lost
 function idleOut(){
-  if (S.role !== "shift" || !auth || S.stale || S.form.saving) return false;   // offline: wait, so nothing waiting to upload is lost
-  if (Date.now() - lastActive < IDLE_MS) return false;
-  S.loginMsg = "طلعناك من الحساب لأن الصفحة بقت نص ساعة بدون استخدام. اكتب كلمة السر وادخل مرة ثانية.";
-  S.form.dirty = false; S.form.swtDirty = false;
-  signOutNow();
+  if (outP) return true;
+  if (!isIdle()) return false;
+  signOutNow(IDLE_MSG).then(ok => { if (!ok) touch(true); });   // kept in (readings still going up): the half hour starts again
   return true;
 }
 function onActivity(){ if (!idleOut()) touch(false); }
@@ -2516,19 +2699,44 @@ async function beat(){
   } finally { L.beating = false; }
 }
 async function seatLost(){
-  if (S.form.dirty || S.form.swtDirty) await Promise.race([saveNow(), sleep(4000)]);
-  if (S.night.dirty || S.night.swiDirty) await Promise.race([nightSaveNow(), sleep(4000)]);
-  S.loginMsg = "طلعناك لأن الصفحة كانت مسكرة فترة ودخل غيرك. " + fullMsg(L.key);
-  S.form.dirty = false; S.form.swtDirty = false;
-  stopBeat(); L.slot = "";
-  await FB.signOut(auth).catch(() => {});
+  L.slot = "";                                               // the seat is someone else's now: not freed on the way out
+  await signOutNow("طلعناك لأن الصفحة كانت مسكرة فترة ودخل غيرك. " + fullMsg(L.key));
+}
+// Before an account is closed every reading has to be on the server. A write still waiting in Firestore's
+// queue belongs to this account: after sign-out it would wait until the same account signs in again,
+// maybe days later, and then be refused. So: store what is typed, wait up to a minute for the queue to
+// empty, and if it does not, stay signed in and say so.
+const FLUSH_MS = 60000;
+let outP = null;
+async function flushWrites(){
+  S.flushing = true; renderNotice();
+  try {
+    if (S.form.dirty || S.form.swtDirty) await saveNow().catch(() => {});
+    if (S.night.dirty || S.night.swiDirty) await nightSaveNow().catch(() => {});
+    if (!db || typeof FB.waitForPendingWrites !== "function") return true;
+    return "ok" === await Promise.race([FB.waitForPendingWrites(db).then(() => "ok", () => "err"), sleep(FLUSH_MS).then(() => "slow")]);
+  } finally { S.flushing = false; renderNotice(); }
 }
 // Sign out and free the seat at once (a seat left behind frees itself after 4 minutes).
-async function signOutNow(){
-  stopBeat();
-  const id = L.slot; L.slot = "";
-  if (id && db) await Promise.race([FB.deleteDoc(FB.doc(db, "live", id)).catch(() => {}), sleep(1500)]);
-  await FB.signOut(auth).catch(() => {});
+// Resolves true when signed out, false when kept in because readings are still waiting to go up.
+function signOutNow(msg){
+  if (outP) return outP;
+  outP = (async () => {
+    if (!(await flushWrites())) {
+      S.outHeld = true; renderNotice();
+      toast("في قراءات ما ارتفعت للحين، فما طلعناك. لا تسكر الصفحة؛ تأكد من النت.");
+      return false;
+    }
+    S.outHeld = false;
+    if (msg) S.loginMsg = msg;
+    S.form.dirty = false; S.form.swtDirty = false;
+    stopBeat();
+    const id = L.slot; L.slot = "";
+    if (id && db) await Promise.race([FB.deleteDoc(FB.doc(db, "live", id)).catch(() => {}), sleep(1500)]);
+    await FB.signOut(auth).catch(() => {});
+    return true;
+  })().finally(() => { outP = null; });
+  return outP;
 }
 // Wrong passwords: after 5 in a row this device waits 1 minute, then 2, 4 … up to 15 (Firebase limits on its side too).
 function failRec(){ try { const f = JSON.parse(ls("dcr.fail") || "{}"); return f && typeof f === "object" ? f : {}; } catch (e) { return {}; } }
@@ -2551,7 +2759,7 @@ function renderAcc(){
   renderLive();
 }
 function showLogin(){
-  $("loading").hidden = true; $("app").hidden = true; $("who").hidden = true; $("pwcard").hidden = true; $("view-login").hidden = false;
+  $("loading").hidden = true; $("app").hidden = true; $("who").hidden = true; $("pwcard").hidden = true; $("keptcard").hidden = true; $("view-login").hidden = false;
   if (S.acc !== "admin") S.acc = duty().shift;            // start on the shift whose duty it is now
   renderAcc(); lmsg(S.loginMsg); S.loginMsg = "";
   watchLive(true);
@@ -2593,10 +2801,16 @@ async function onAuth(user){
   else { S.role = null; S.loginMsg = "هالحساب مو معرّف بالبرنامج."; FB.signOut(auth).catch(() => {}); return; }
   if (S.role === "shift") {                                // outside its duty time a shift cannot stay in
     const d = duty();
-    if (d.shift !== S.shift) { S.loginMsg = offDuty(S.shift, d); S.role = null; FB.signOut(auth).catch(() => {}); return; }
+    if (d.shift !== S.shift) {
+      // a session reopened after its duty time: let whatever this device still holds for it go up or into "ما انرفعت" first
+      lmsg("يرفع القراءات المحفوظة على الجهاز…");
+      if (db) { await Promise.race([FB.waitForPendingWrites(db).catch(() => {}), sleep(FLUSH_MS)]); await safeReplay().catch(() => {}); }
+      if (my !== authSeq) return;
+      S.loginMsg = offDuty(S.shift, d); S.role = null; await FB.signOut(auth).catch(() => {}); return;
+    }
   }
   lastActive = Number(ls("dcr.active")) || Date.now();      // a restored session continues from its last activity
-  if (idleOut()) return;
+  if (isIdle()) { if (await signOutNow(IDLE_MSG)) return; touch(true); if (my !== authSeq) return; }
   if (!$("view-login").hidden) lmsg("يدخل…");
   const seat = await claimLive();                            // two per DCR, five for the admin
   if (my !== authSeq) return;
@@ -2608,7 +2822,7 @@ function startApp(){
   watchLive(false);
   document.body.dataset.role = S.role;
   $("loading").hidden = true; $("view-login").hidden = true; $("app").hidden = false; $("who").hidden = false;
-  $("pwcard").hidden = true; $("monthly").hidden = true; $("cal").hidden = true;
+  $("pwcard").hidden = true; $("keptcard").hidden = true; $("monthly").hidden = true; $("cal").hidden = true;
   const b = $("badge");
   b.textContent = admin ? "المشرف" : "شفت " + S.shift + " · DCR " + S.dcr;
   if (!admin && !DCR_UNITS[S.dcr - 1].includes(S.unit)) S.unit = DCR_UNITS[S.dcr - 1][0];
@@ -2622,7 +2836,8 @@ function startApp(){
   S.form.dirty = false; S.form.swtDirty = false; S.ended = false; stat(AUTO_NOTE, "note");
   S.ctx = {cur:"", period:"", date:""};
   subscribeCfg();
-  setTimeout(safeReplay, 1500);
+  renderKeptBtn();
+  setTimeout(() => safeReplay().finally(renderKeptBtn), 1500);
   if (admin) setTimeout(autoArchive, 5000);
   if (admin) {
     const c = clock();
@@ -2639,12 +2854,13 @@ function wire(){
   on("seg-accdcr", "click", ev => { const k = pressed(ev, "accdcr"); if (!k) return; S.accDcr = Number(k); renderAcc(); lmsg(""); $("pass").focus(); });
   on("loginform", "submit", onLogin);
   on("logout", "click", async () => {
-    if (!auth) return;
+    if (!auth || outP) return;
+    S.flushing = true; renderNotice();
     const r = await saveNow();                           // finish storing before the account is closed
+    const rn = r === "invalid" || r === "noshift" || r === "error" ? "" : await nightSaveNow();
+    S.flushing = false; renderNotice();
     if (r === "invalid" || r === "noshift" || r === "error") return;
-    const rn = await nightSaveNow();
     if (rn === "invalid" || rn === "error") return toast("قراءة Night Reading ما انحفظت. صححها أول.");
-    if (r === "queued") return toast("في قراءات ما ارتفعت للحين لأن النت مقطوع. لا تطلع لين يرجع النت.");
     signOutNow();
   });
   on("seg-shift", "click", ev => { const k = pressed(ev, "shift"); if (!k || S.role !== "admin") return; S.shift = k; renderSegs(); if (S.form.dirty || S.form.swtDirty) saveNow(); else stat(AUTO_NOTE, "note"); });
@@ -2696,6 +2912,10 @@ function wire(){
   document.addEventListener("click", ev => { if (!$("cal").hidden && !ev.target.closest(".datefield")) toggleCal(false); });
   document.addEventListener("keydown", ev => { if (ev.key === "Escape" && !$("cal").hidden) { toggleCal(false); $("datebtn").focus(); } });
   on("pw-open", "click", () => togglePw());
+  on("kept-open", "click", () => toggleKept());
+  on("kept-close", "click", () => toggleKept(false));
+  on("kept-copy", "click", onKeptCopy);
+  on("kept-file", "click", onKeptFile);
   on("pw-cancel", "click", () => togglePw(false));
   on("pwcard", "submit", onPassword);
   on("seg-pwacc", "click", ev => { const k = pressed(ev, "pwacc"); if (!k) return; S.pw.acc = k; renderPwAcc(); pwSay(""); });
