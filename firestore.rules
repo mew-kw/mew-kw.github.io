@@ -74,22 +74,12 @@ service cloud.firestore {
     }
     // الشفت يغير ورقة اليوم بس، وبس قراءات فترة دوامه
     // before: القراءات قبل التعديل ({} لما الورقة جديدة)
-    // المقطرات اللي تغيرت: أوقاتها اللي تغيرت لازم تكون من أوقات الفترة المفتوحة (sl)
-    // (المقطرات نفسها لازم تكون من الورقة: sheetValid يتأكد)
-    function slotsIn(a, b, ch, u, sl) {
-      return !(u in ch) || a.get(u, {}).diff(b.get(u, {})).affectedKeys().hasOnly(sl);
-    }
-    function sheetSlotsOk(a, b, g, sl) {
-      let ch = a.diff(b).affectedKeys();
-      return g == 0 ? slotsIn(a, b, ch, 'D1A', sl) && slotsIn(a, b, ch, 'D1B', sl) && slotsIn(a, b, ch, 'D2A', sl) && slotsIn(a, b, ch, 'D2B', sl)
-        : g == 1 ? slotsIn(a, b, ch, 'D3A', sl) && slotsIn(a, b, ch, 'D3B', sl) && slotsIn(a, b, ch, 'D4A', sl) && slotsIn(a, b, ch, 'D4B', sl)
-        : g == 2 ? slotsIn(a, b, ch, 'D5A', sl) && slotsIn(a, b, ch, 'D5B', sl) && slotsIn(a, b, ch, 'D6A', sl) && slotsIn(a, b, ch, 'D6B', sl)
-        : slotsIn(a, b, ch, 'D7A', sl) && slotsIn(a, b, ch, 'D7B', sl) && slotsIn(a, b, ch, 'D8A', sl) && slotsIn(a, b, ch, 'D8B', sl);
-    }
+    // الوقت اللي تغير (w.s، والقواعد تتأكد إن ما تغير غيره) لازم يكون من أوقات الفترة المفتوحة
     function sheetOk(m, before) {
       return onDuty(m)
         && request.resource.data.date.matches(dayRe(m))
-        && sheetSlotsOk(request.resource.data.get('u', {}), before, request.resource.data.g, slotsAt(m));
+        && (request.resource.data.get('u', {}).diff(before).affectedKeys().size() == 0
+          || request.resource.data.w.s in slotsAt(m));
     }
     // الدقيقة الحين. وفيه 10 دقايق بعد نهاية الدوام بس عشان القراءة اللي انحفظت آخر لحظة أو بدون نت توصل.
     function nowMin() {
@@ -150,38 +140,22 @@ service cloud.firestore {
         && e.v is map
         && nightNums(e.v, old.get('v', {}));
     }
-    // القراءة تنقرا مباشرة من الطلب (request.resource.data.u[U][S]) بأسماء ثابتة، عشان Firestore يحسب كل خطوة
-    // (حده 1000 بالطلب). b = القراءات قبل التعديل. تنفحص بس المقطرات والأوقات اللي تغيرت.
-    function slotIf(b, U, S) {
-      return !(S in request.resource.data.u[U].diff(b.get(U, {})).affectedKeys())
-        || request.resource.data.u[U].get(S, null) == null
-        || sheetEntryOk(request.resource.data.u[U][S], b.get(U, {}).get(S, {}));
+    // البرنامج يكتب قراءة وحدة بكل حفظ، ويكتب معها w = اسمها: بالورقة {u: المقطرة, s: الوقت}، وبـNight Reading اسم المقطرة.
+    // القواعد تتأكد إن ما تغير غيرها، وتفحصها هي بس (Firestore حده 1000 خطوة بالطلب). b = القراءات قبل التعديل.
+    function sheetEntriesOk(b) {
+      let w = request.resource.data.get('w', {});
+      return request.resource.data.get('u', {}).diff(b).affectedKeys().size() == 0
+        || (request.resource.data.get('u', {}).diff(b).affectedKeys().hasOnly([w.u])
+          && request.resource.data.u[w.u].diff(b.get(w.u, {})).affectedKeys().hasOnly([w.s])
+          && (request.resource.data.u[w.u].get(w.s, null) == null
+            || sheetEntryOk(request.resource.data.u[w.u][w.s], b.get(w.u, {}).get(w.s, {}))));
     }
-    function unitOk(b, U) {
-      return request.resource.data.u[U].diff(b.get(U, {})).affectedKeys().hasOnly(['0800', '1200', '1600', '2000', '0100', '0500'])
-        && slotIf(b, U, '0800') && slotIf(b, U, '1200') && slotIf(b, U, '1600')
-        && slotIf(b, U, '2000') && slotIf(b, U, '0100') && slotIf(b, U, '0500');
-    }
-    function unitIf(b, U) {
-      return !(U in request.resource.data.get('u', {}).diff(b).affectedKeys()) || unitOk(b, U);
-    }
-    function sheetEntriesOk(b, g) {
-      return g == 0 ? unitIf(b, 'D1A') && unitIf(b, 'D1B') && unitIf(b, 'D2A') && unitIf(b, 'D2B')
-        : g == 1 ? unitIf(b, 'D3A') && unitIf(b, 'D3B') && unitIf(b, 'D4A') && unitIf(b, 'D4B')
-        : g == 2 ? unitIf(b, 'D5A') && unitIf(b, 'D5B') && unitIf(b, 'D6A') && unitIf(b, 'D6B')
-        : unitIf(b, 'D7A') && unitIf(b, 'D7B') && unitIf(b, 'D8A') && unitIf(b, 'D8B');
-    }
-    function nUnitIf(b, U) {
-      return !(U in request.resource.data.get('u', {}).diff(b).affectedKeys())
-        || request.resource.data.get('u', {}).get(U, null) == null
-        || nightEntryOk(request.resource.data.u[U], b.get(U, {}));
-    }
-    function nightEntriesOk(b, n) {
-      return n == 1
-        ? (nUnitIf(b, 'D1A') && nUnitIf(b, 'D1B') && nUnitIf(b, 'D2A') && nUnitIf(b, 'D2B')
-          && nUnitIf(b, 'D3A') && nUnitIf(b, 'D3B') && nUnitIf(b, 'D4A') && nUnitIf(b, 'D4B'))
-        : (nUnitIf(b, 'D5A') && nUnitIf(b, 'D5B') && nUnitIf(b, 'D6A') && nUnitIf(b, 'D6B')
-          && nUnitIf(b, 'D7A') && nUnitIf(b, 'D7B') && nUnitIf(b, 'D8A') && nUnitIf(b, 'D8B'));
+    function nightEntriesOk(b) {
+      let w = request.resource.data.get('w', '');
+      return request.resource.data.get('u', {}).diff(b).affectedKeys().size() == 0
+        || (request.resource.data.get('u', {}).diff(b).affectedKeys().hasOnly([w])
+          && (request.resource.data.u.get(w, null) == null
+            || nightEntryOk(request.resource.data.u[w], b.get(w, {}))));
     }
 
     // ورقة القراءات: مستند لكل تاريخ ولكل ورقة (4 مقطرات)، اسمه مثل 2026-11-11_1
@@ -194,7 +168,9 @@ service cloud.firestore {
     }
     function sheetValid(id, before) {
       let d = request.resource.data;
-      return d.keys().hasOnly(['date', 'month', 'g', 'u', 'swt'])
+      return d.keys().hasOnly(['date', 'month', 'g', 'u', 'swt', 'w'])
+        && (d.get('w', null) == null
+          || (d.w is map && d.w.keys().hasOnly(['u', 's']) && d.w.u in unitsOf(d.g) && d.w.s in ['0800', '1200', '1600', '2000', '0100', '0500']))
         && d.g is int
         && d.g >= 0
         && d.g <= 3
@@ -204,7 +180,7 @@ service cloud.firestore {
         && d.get('u', {}).keys().hasOnly(unitsOf(d.g))
         && (d.get('swt', null) == null || d.get('swt', null) is number)
         && id == d.date + '_' + string(d.g)
-        && sheetEntriesOk(before, d.g);
+        && sheetEntriesOk(before);
     }
     // كل حساب شفت يقرا ورقتين قسمه بس (DCR 1: _0 و _1، DCR 2: _2 و _3)، بالاسم مستند مستند.
     // المشرف يقرا الكل ويبحث (list).
@@ -269,7 +245,8 @@ service cloud.firestore {
     }
     function nightValid(id, before) {
       let d = request.resource.data;
-      return d.keys().hasOnly(['date', 'month', 'dcr', 'u', 'swi'])
+      return d.keys().hasOnly(['date', 'month', 'dcr', 'u', 'swi', 'w'])
+        && (d.get('w', null) == null || d.w in dcrUnits(d.dcr))
         && d.dcr in [1, 2]
         && dateOk(d)
         && d.get('u', {}) is map
@@ -277,7 +254,7 @@ service cloud.firestore {
         && (d.get('swi', null) == null || d.get('swi', null) is number)
         && id == d.date + '_' + string(d.dcr)
         && (isAdmin() || (isDcr1() && d.dcr == 1) || (isDcr2() && d.dcr == 2))
-        && nightEntriesOk(before, d.dcr);
+        && nightEntriesOk(before);
     }
     // كل حساب شفت يقرا Night Reading حق قسمه بس: بالاسم (2026-11-22_1)، أو بحث فيه dcr == قسمه
     match /night/{id} {

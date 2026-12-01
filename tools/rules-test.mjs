@@ -86,7 +86,7 @@ if (process.env.PROBE) {
       const db = env.authenticatedContext("u-admin", {email: "admin" + DOM}).firestore(), dd = "2030-02-" + String(++n % 28 + 1).padStart(2, "0");
       await env.withSecurityRulesDisabled(async c => { await deleteDoc(doc(c.firestore(), "sheets", dd + "_2")); });
       const u = {D5A: Object.fromEntries(["0800", "1200", "1600", "2000", "0100", "0500"].slice(0, k).map(x => [x, pe("admin", "B")]))};
-      try { await setDoc(doc(db, "sheets", dd + "_2"), {date: dd, month: "2030-02", g: 2, u}); return true; } catch (e) { return false; }
+      try { await setDoc(doc(db, "sheets", dd + "_2"), {date: dd, month: "2030-02", g: 2, u, w: {u: "D5A", s: "0800"}}); return true; } catch (e) { return false; }
     }
     const db = env.authenticatedContext("u-s", {email: "1" + D + DOM}).firestore();
     await env.withSecurityRulesDisabled(async c => { await deleteDoc(doc(c.firestore(), "sheets", d0 + "_0")); });
@@ -103,9 +103,9 @@ if (process.env.PROBE) {
     try {
       if (oneBox) {
         await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), "sheets", id), {date: dF, month: dF.slice(0, 7), g: 0, u: {D1A: {[slF[0]]: {s: DF.toUpperCase(), st: "run", v, by: "1" + DF, at: Timestamp.now(), f: Timestamp.now()}}, D2A: {[slF[0]]: {s: "A", v}}}}); });
-        await setDoc(doc(db, "sheets", id), {date: dF, month: dF.slice(0, 7), g: 0, u: {D1A: {[slF[0]]: {s: DF.toUpperCase(), st: "run", v: {"3": 7.25}, by: "1" + DF, at: serverTimestamp()}}}}, {merge: true});
+        await setDoc(doc(db, "sheets", id), {date: dF, month: dF.slice(0, 7), g: 0, u: {D1A: {[slF[0]]: {s: DF.toUpperCase(), st: "run", v: {"3": 7.25}, by: "1" + DF, at: serverTimestamp()}}}, w: {u: "D1A", s: slF[0]}}, {merge: true});
       } else {
-        await setDoc(doc(db, "sheets", id), {date: dF, month: dF.slice(0, 7), g: 0, u: {D1A: Object.fromEntries(slF.slice(0, k).map(x => [x, e()]))}});
+        await setDoc(doc(db, "sheets", id), {date: dF, month: dF.slice(0, 7), g: 0, u: {D1A: Object.fromEntries(slF.slice(0, k).map(x => [x, e()]))}, w: {u: "D1A", s: slF[0]}});
       }
       return "ok";
     } catch (err) { const msg = String(err && err.message || err); return /1000/.test(msg) ? "LIMIT" : / error /.test(msg) ? "ERR" : "NO"; }
@@ -157,7 +157,7 @@ async function t(name, ok, fn){
 }
 const mset = (db, c, id, data) => setDoc(doc(db, c, id), data, {merge: true});
 const e1 = (o = {}) => Object.assign({s: D.toUpperCase(), st: "run", v: {"1": 10.5, "2": null}, by: "1" + D, at: ST(), f: ST()}, o);
-const sh = (u, slot, e, g = 0) => ({date, month, g, u: {[u]: {[slot]: e}}});
+const sh = (u, slot, e, g = 0) => ({date, month, g, u: {[u]: {[slot]: e}}, w: {u, s: slot}});
 
 /* ---------- 1) the reading's own fields ---------- */
 console.log("1) sheets: shift " + "1" + D);
@@ -166,7 +166,7 @@ if (slots.length) {
   await t("valid new reading", true, () => mset(s1, "sheets", id, sh("D1A", sl, e1())));
   const v25 = Object.fromEntries(Array.from({length: 25}, (_, i) => [String(i + 1), i % 4 ? i * 1.5 : null]));
   await t("full reading, 25 boxes", true, () => mset(s1, "sheets", id, sh("D2A", sl, e1({v: v25}))));
-  await t("both open times, 2 distillers, 25 boxes", true, () => mset(s1, "sheets", id, {date, month, g: 0, u: Object.fromEntries(["D2B", "D1B"].map(u => [u, Object.fromEntries(slots.map(x => [x, e1({v: v25})]))]))}));
+  await t("two readings in one write (app never does)", false, () => mset(s1, "sheets", id, {date, month, g: 0, u: Object.fromEntries(["D2B", "D1B"].map(u => [u, Object.fromEntries(slots.map(x => [x, e1({v: v25})]))]))}));
   await t("change one number (f stays)", true, () => mset(s1, "sheets", id, sh("D1A", sl, {s: D.toUpperCase(), st: "run", v: {"1": 11}, by: "1" + D, at: ST()})));
   await t("s = another shift's letter", false, () => mset(s1, "sheets", id, sh("D1A", sl, e1({s: X.toUpperCase()}))));
   await t("by = admin", false, () => mset(s1, "sheets", id, sh("D1B", sl, e1({by: "admin"}))));
@@ -185,9 +185,11 @@ console.log("1) sheets: admin");
 const aid = date + "_2", ae = (o = {}) => Object.assign({s: "B", st: "run", v: {"1": 5}, by: "admin", at: ST(), f: ST()}, o);
 await t("diag: v with a null", true, () => mset(adm, "sheets", date + "_3", sh("D7A", "0800", ae({v: {"1": 5, "2": null}}), 3)));
 await t("diag: v 25 numbers", true, () => mset(adm, "sheets", date + "_3", sh("D7A", "1200", ae({v: Object.fromEntries(Array.from({length: 25}, (_, i) => [String(i + 1), i + 0.5]))}), 3)));
-await t("diag: 2 readings", true, () => mset(adm, "sheets", date + "_3", {date, month, g: 3, u: {D7B: {"0800": ae(), "1200": ae()}}}));
+await t("diag: 2 readings (app never does)", false, () => mset(adm, "sheets", date + "_3", {date, month, g: 3, u: {D7B: {"0800": ae(), "1200": ae()}}}));
+await t("w names another reading", false, () => mset(adm, "sheets", aid, {date, month, g: 2, u: {D5A: {"1600": ae()}}, w: {u: "D5A", s: "0800"}}));
+await t("no w", false, () => mset(adm, "sheets", date + "_3", {date, month, g: 3, u: {D8A: {"0800": ae()}}}));
 await t("valid, any shift letter", true, () => mset(adm, "sheets", aid, sh("D5A", "0800", ae(), 2)));
-await t("4 readings in one write", true, () => mset(adm, "sheets", aid, {date, month, g: 2, u: {D5B: {"0800": ae(), "1200": ae({s: "C"})}, D6A: {"1600": ae()}, D6B: {"0500": ae({s: "F"})}}}));
+await t("4 readings in one write (app never does)", false, () => mset(adm, "sheets", aid, {date, month, g: 2, u: {D5B: {"0800": ae(), "1200": ae({s: "C"})}, D6A: {"1600": ae()}, D6B: {"0500": ae({s: "F"})}}}));
 await t("s = Z", false, () => mset(adm, "sheets", aid, sh("D5A", "1200", ae({s: "Z"}), 2)));
 await t("by = 1a", false, () => mset(adm, "sheets", aid, sh("D5A", "1200", ae({by: "1a"}), 2)));
 await t("number as text", false, () => mset(adm, "sheets", aid, sh("D5A", "1200", ae({v: {"1": "x"}}), 2)));
@@ -200,7 +202,7 @@ for (const id in real.sheets) {
   for (const unit in u) for (const sl in u[unit]) {
     const e = u[unit][sl]; if (!e || !e.v) continue;
     realN++;
-    try { await assertSucceeds(mset(adm, "sheets", id, {date: d.date, month: d.month, g: d.g, u: {[unit]: {[sl]: {s: e.s || "A", v: {"1": 1.25}, by: "admin", at: ST()}}}})); }
+    try { await assertSucceeds(mset(adm, "sheets", id, {date: d.date, month: d.month, g: d.g, u: {[unit]: {[sl]: {s: e.s || "A", v: {"1": 1.25}, by: "admin", at: ST()}}}, w: {u: unit, s: sl}})); }
     catch (err) { realBad.push(id + " " + unit + " " + sl); }
   }
 }
@@ -208,7 +210,7 @@ if (realBad.length) { fail++; console.log("  FAIL real readings refused: " + rea
 
 console.log("1) night");
 const nid = date + "_1", ne = (o = {}) => Object.assign({v: {h: 24, dp: 100}, s: D.toUpperCase(), by: "1" + D, at: ST(), f: ST()}, o);
-const nd = (u, e) => ({date, month, dcr: 1, u: {[u]: e}});
+const nd = (u, e) => ({date, month, dcr: 1, u: {[u]: e}, w: u});
 const c = real.config.main || {}, f0 = c.nightFrom ?? 1380, t0 = c.nightTo ?? 420;
 const off7 = x => (x - 420 + 1440) % 1440, o = m % 1440, nOpen = o >= off7(f0) && o < (off7(t0) === 0 ? 1440 : off7(t0));
 if (nOpen) {
@@ -220,8 +222,9 @@ if (nOpen) {
   await t("shift: f wrong", false, () => mset(s1, "night", nid, nd("D2B", ne({f: Timestamp.fromMillis(5)}))));
   await t("shift: S.W inlet temp", true, () => mset(s1, "night", nid, {date, month, dcr: 1, swi: 31}));
 } else console.log("  (Night Reading closed now: shift night writes skipped)");
-await t("admin: valid", true, () => mset(adm, "night", date + "_2", {date, month, dcr: 2, u: {D5A: ne({s: "C", by: "admin"})}}));
-await t("admin: unknown key in v", false, () => mset(adm, "night", date + "_2", {date, month, dcr: 2, u: {D5B: ne({s: "C", by: "admin", v: {zz: 1}})}}));
+await t("admin: valid", true, () => mset(adm, "night", date + "_2", {date, month, dcr: 2, u: {D5A: ne({s: "C", by: "admin"})}, w: "D5A"}));
+await t("shift/admin: night w names another unit", false, () => mset(adm, "night", date + "_2", {date, month, dcr: 2, u: {D6A: ne({s: "C", by: "admin"})}, w: "D5A"}));
+await t("admin: unknown key in v", false, () => mset(adm, "night", date + "_2", {date, month, dcr: 2, u: {D5B: ne({s: "C", by: "admin", v: {zz: 1}})}, w: "D5B"}));
 
 /* ---------- 3) reading other DCR ---------- */
 console.log("3) reads");

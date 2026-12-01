@@ -1635,6 +1635,16 @@ async function notNewer(it, data){
   }
   return {data: out, skipped: any ? skip : null};
 }
+// Every write names the one reading it changes (w); copies kept from before that are given it here.
+function withW(col, d){
+  if (!isObj(d) || !isObj(d.u) || d.w) return d;
+  const units = Object.keys(d.u);
+  if (units.length !== 1) return d;
+  if (col === "night") return Object.assign({}, d, {w: units[0]});
+  if (col !== "sheets" || !isObj(d.u[units[0]])) return d;
+  const slots = Object.keys(d.u[units[0]]);
+  return slots.length === 1 ? Object.assign({}, d, {w: {u: units[0], s: slots[0]}}) : d;
+}
 // On sign-in: send again what this device kept and the server never confirmed.
 async function safeReplay(){
   if (!db) return;
@@ -1647,7 +1657,7 @@ async function safeReplay(){
     const it = all[k]; if (!it || !it.col || !it.id || !it.data) { safeDrop(k, sk); continue; }
     const r = await notNewer(it, it.p ? it.data : dropEmpty(it.col, it.data));
     if (r.skipped) keepPut(sk, k, Object.assign({}, it, {data: dropEmpty(it.col, r.skipped), p:1}), "newer");
-    const send = noFirst(r.data);
+    const send = withW(it.col, noFirst(r.data));
     if (!isObj(send.u) && !("swt" in send) && !("swi" in send) && it.col !== "sup") { safeDrop(k, sk); continue; }
     try {
       const how = await commit(FB.setDoc(FB.doc(db, it.col, it.id), revive(send), {merge:true}), "قراءة محفوظة على الجهاز (" + String(it.data.date || "") + ")");
@@ -1788,6 +1798,7 @@ async function doSave(){
     const e = {s:S.shift, st:"run", v:part, by: S.role === "admin" ? "admin" : S.dcr + S.shift.toLowerCase(), at:TS};
     if (!entryOf(unit, slot)) e.f = TS;
     data.u = {[unit]:{[slot]:e}};
+    data.w = {u:unit, s:slot};                 // the one reading this write changes (firestore.rules checks it)
   }
   if (S.form.swtDirty && !sameNum(S.form.sentSwt === undefined ? null : S.form.sentSwt, f.sw)) data.swt = f.sw;
   if (!data.u && !("swt" in data)) { if (S.form.rev === rev) S.form.dirty = false; stat(AUTO_NOTE, "note"); return "empty"; }
@@ -1851,7 +1862,7 @@ async function onDelete(){
   setSaving(true);
   try {
     const old = entryOf(unit, slot);
-    await commit(FB.setDoc(FB.doc(db, "sheets", sheetId(date, g)), {date, month:monthOf(date), g, u:{[unit]:{[slot]:FB.deleteField()}}}, {merge:true}), "مسح قراءة " + unit + " الساعة " + SLOT_LABEL[slot]);
+    await commit(FB.setDoc(FB.doc(db, "sheets", sheetId(date, g)), {date, month:monthOf(date), g, u:{[unit]:{[slot]:FB.deleteField()}}, w:{u:unit, s:slot}}, {merge:true}), "مسح قراءة " + unit + " الساعة " + SLOT_LABEL[slot]);
     if (old) logOnce({kind:"del", date, unit, slot, s:old.s}, changes(old.v, null, ITEMS.map(it => it[0])));
     S.form.dirty = false; S.form.swtDirty = false; S.form.saving = false;
     toast("انمسحت قراءة " + unit + " الساعة " + SLOT_LABEL[slot]); onData();
@@ -2153,7 +2164,7 @@ async function nightDoSave(){
     const sh = S.role === "admin" ? rotaShift(date, "n") : S.shift;
     const e = {v:part, s:sh, by: S.role === "admin" ? "admin" : S.dcr + S.shift.toLowerCase(), at:TS};
     if (!nightFilled(nightEntry(unit))) e.f = TS;
-    data.u = {[unit]: e};
+    data.u = {[unit]: e}; data.w = unit;
     if (swiCh && swiDcr === dcr) { data.swi = f.swi; }
     jobs.push(safeSet("night", date + "_" + dcr, data, "night|" + date + "|" + unit));
   }
