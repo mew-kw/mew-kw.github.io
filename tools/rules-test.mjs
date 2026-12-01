@@ -54,6 +54,23 @@ const date = dayOf(m), month = date.slice(0, 7), slots = slotsAt(m), pn = Math.f
 console.log(`now: duty ${D.toUpperCase()}, sheet ${date}, open times [${slots}], period no ${pn}`);
 
 const env = await initializeTestEnvironment({projectId: "demo-" + P, firestore: {rules}});
+// cost probe: how many expressions one admin write of a full reading evaluates, per line of firestore.rules
+if (process.env.PROBE) {
+  const v = Object.fromEntries(Array.from({length: 25}, (_, i) => [String(i + 1), i + 0.5]));
+  const pdb = env.authenticatedContext("u-admin", {email: "admin" + DOM}).firestore();
+  try { await setDoc(doc(pdb, "sheets", dayOf(m) + "_2"), {date: dayOf(m), month: dayOf(m).slice(0, 7), g: 2, u: {D5A: {"0800": {s: "B", st: "run", v, by: "admin", at: serverTimestamp(), f: serverTimestamp()}}}}); console.log("probe write ok"); }
+  catch (e) { console.log("probe write refused"); }
+  const host = process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080";
+  const cov = await (await fetch(`http://${host}/emulator/v1/projects/demo-${P}:ruleCoverage`)).json();
+  const byLine = {}; let total = 0;
+  for (const r of cov.report || []) { const n = (r.values || []).reduce((a, x) => a + (x.count || 0), 0); byLine[r.sourcePosition.line] = (byLine[r.sourcePosition.line] || 0) + n; total += n; }
+  const lines = rules.split("\n");
+  console.log("total evaluations:", total);
+  for (const [l, n] of Object.entries(byLine).sort((a, b) => b[1] - a[1]).slice(0, 30)) console.log(String(n).padStart(5), "L" + l, (lines[l - 1] || "").trim().slice(0, 90));
+  const errs = (cov.report || []).filter(r => (r.values || []).some(x => x.value && x.value.error !== undefined || JSON.stringify(x).includes("rror")));
+  for (const r of errs.slice(0, 10)) console.log("ERR L" + r.sourcePosition.line + ":" + r.sourcePosition.column, JSON.stringify(r.values).slice(0, 200));
+  await env.cleanup(); process.exit(0);
+}
 let real = {sheets: {}, night: {}, config: {}};
 if (tok) { for (const c of Object.keys(real)) real[c] = await readAll(c); }
 else {
