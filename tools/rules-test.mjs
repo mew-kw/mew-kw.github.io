@@ -8,7 +8,7 @@ import {initializeTestEnvironment, assertSucceeds, assertFails} from "@firebase/
 import {doc, getDoc, setDoc, getDocs, deleteDoc, collection, query, where, serverTimestamp, Timestamp, deleteField} from "firebase/firestore";
 
 const P = "dcr-log", DOM = "@dcr-log.example";
-const rules = fs.readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
+let rules = fs.readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
 
 /* ---------- real data (read only) ---------- */
 let tok = "";
@@ -49,7 +49,12 @@ function slotsAt(m){
   return o >= open[p * 2 + 1] ? [s[p * 2], s[p * 2 + 1]] : (o >= open[p * 2] ? [s[p * 2]] : []);
 }
 
-const m = shiftMin(Date.now()), D = dutyAt(m), X = ["a","b","c","d","f"].find(x => x !== D && x !== dutyAt(m - 10));
+// The tests run at a fixed time of today's night shift (03:00 Kuwait: the 1:00 reading and Night Reading are open),
+// so every case runs whatever the clock says. REALTIME=1 uses the real clock instead.
+const mReal = shiftMin(Date.now());
+const m = process.env.REALTIME ? mReal : Math.floor(mReal / 1440) * 1440 + 1200;
+if (!process.env.REALTIME && !process.env.PROBE) rules = rules.replace("return shiftMin(request.time.toMillis());", "return " + m + ";");
+const D = dutyAt(m), X = ["a","b","c","d","f"].find(x => x !== D && x !== dutyAt(m - 10));
 const date = dayOf(m), month = date.slice(0, 7), slots = slotsAt(m), pn = Math.floor(m / 480);
 console.log(`now: duty ${D.toUpperCase()}, sheet ${date}, open times [${slots}], period no ${pn}`);
 
