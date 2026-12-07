@@ -79,6 +79,41 @@ export function dayAverage(values, item){
   return r6(use.reduce((a, b) => a + b, 0) / use.length);
 }
 
+/* ---------- Night Reading filled from the day's operator log ---------- */
+// A Night Reading box takes the day average of its operator-log item (the Distiller sheet's rule), Sea Water Temp
+// takes the sheet's Sea Water Temperature, and To Line Hours starts at 24 for a distiller with readings that day.
+// Nothing is copied: it is worked out from the stored readings, so it shows as soon as a reading is typed.
+// A box typed in Night Reading is stored there and wins (a cleared box is stored as null and stays empty);
+// it never changes the operator log.
+export const NIGHT_FROM_LOG = {dp:1, dc:2, cr:11, sp:15, cc:12, bp:18, bi:19, bo:20, br:16, mk:5, sw:4, it:9, ch:23, ss:24, lb:7, bc:14, lp:8};
+const LOG_SLOTS = ["0800","1200","1600","2000","0100","0500"];
+// slots: the distiller's readings of the day {"0800": {v:{1: …}}, …}; swt: the sheet's Sea Water Temperature.
+export function nightAuto(slots, swt){
+  const s = slots && typeof slots === "object" ? slots : {}, v = {};
+  let any = false;
+  for (const k in NIGHT_FROM_LOG) {
+    const item = NIGHT_FROM_LOG[k];
+    const a = dayAverage(LOG_SLOTS.map(sl => { const e = s[sl]; const x = e && e.v ? e.v[item] : null; return isNum(x) ? x : null; }), item);
+    if (a !== null) { v[k] = a; any = true; }
+  }
+  if (!any) return null;
+  v.h = 24;
+  if (isNum(swt)) v.st = swt;
+  return v;
+}
+// stored: the distiller's entry in the night document ({v, s, …}) or null.
+// Returns the values to use, and the boxes taken from the log (auto).
+export function nightMerge(stored, slots, swt){
+  const sv = stored && stored.v && typeof stored.v === "object" ? stored.v : {};
+  const a = nightAuto(slots, swt) || {}, v = {}, auto = [];
+  for (const k of NIGHT_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(sv, k)) v[k] = isNum(sv[k]) ? sv[k] : null;
+    else if (isNum(a[k])) { v[k] = a[k]; auto.push(k); }
+    else v[k] = null;
+  }
+  return {v, auto};
+}
+
 /* ---------- S.W Inlet Temp (00:00): one figure for the station ---------- */
 // Stored in night/<date>_0 {date, month, dcr: 0, swi}. Days written before that kept it in the DCR documents
 // (_1 and _2): those still read, DCR 1 first. byDcr[0|1|2] = the day's night documents.
@@ -126,7 +161,7 @@ export function dayRow(unit, date, sheetsByDate, nightByDate){
   const slots = sd && sd.u && sd.u[unit] && typeof sd.u[unit] === "object" ? sd.u[unit] : {};
   const nd = nightByDate[date] || {};
   const nu = nd[dcr] && nd[dcr].u && nd[dcr].u[unit];
-  const nv = cleanNight(nu && nu.v), calc = nightCalc(nv);
+  const nv = nightMerge(nu, slots, sd && isNum(sd.swt) ? sd.swt : null).v, calc = nightCalc(nv);
   const vals = {};
   let any = false;
   for (const col in ITEM_COLS) {
@@ -397,9 +432,17 @@ export function monthCoverage(month, sheets, night){
     for (const u in s.u) { const e = s.u[u]; if (!UNITS.includes(u) || !e || typeof e !== "object") continue;
       const n = SLOTS.filter(sl => e[sl] && typeof e[sl] === "object").length; out.readings[s.date][u] = n; out.total += n; }
   }
-  for (const x of night || []) {
-    if (!x || !out.night[x.date] || !x.u || typeof x.u !== "object") continue;
-    for (const u in x.u) if (UNITS.includes(u) && x.u[u] && x.u[u].v && NIGHT_KEYS.some(k => isNum(x.u[u].v[k]))) out.night[x.date][u] = true;
+  // Night Reading counts what was typed there and what comes from the day's readings (nightMerge)
+  const sb = {}, nb = {};
+  for (const s of sheets || []) if (s && out.night[s.date] && Number.isInteger(s.g)) (sb[s.date] = sb[s.date] || {})[s.g] = s;
+  for (const x of night || []) if (x && out.night[x.date] && (x.dcr === 1 || x.dcr === 2)) (nb[x.date] = nb[x.date] || {})[x.dcr] = x;
+  for (const date of out.days) for (const u of UNITS) {
+    const g = Math.floor(UNITS.indexOf(u) / 4), sd = sb[date] && sb[date][g], nd = nb[date] && nb[date][g < 2 ? 1 : 2];
+    const st = nd && nd.u && typeof nd.u === "object" && nd.u[u] && typeof nd.u[u] === "object" ? nd.u[u] : null;
+    const sl = sd && sd.u && typeof sd.u === "object" && sd.u[u] && typeof sd.u[u] === "object" ? sd.u[u] : null;
+    if (!st && !sl) continue;
+    const v = nightMerge(st, sl, sd && isNum(sd.swt) ? sd.swt : null).v;
+    if (NIGHT_KEYS.some(k => isNum(v[k]))) out.night[date][u] = true;
   }
   return out;
 }
