@@ -151,6 +151,8 @@ h2{font-size:1.0625rem;font-weight:600;line-height:1.3;margin:0;text-wrap:balanc
 .row .prev{font-family:var(--font-num);font-size:.8125rem;color:var(--muted);font-variant-numeric:tabular-nums;text-align:center}
 form.idle .rows{opacity:.55}
 .actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:sticky;bottom:0;background:var(--surface);padding:12px 0 4px;border-top:1px solid var(--line);margin-top:4px}
+/* phones: a bar stuck to the bottom jumps with the keyboard while moving between boxes, so it stays in place */
+@media (hover:none) and (pointer:coarse){ .actions{position:static} }
 .primary{min-height:48px;padding:0 28px;border:0;border-radius:8px;background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:1rem}
 .primary:disabled{opacity:.6;cursor:default}
 .danger{min-height:44px;padding:0 14px;border:1px solid var(--bad);border-radius:8px;background:transparent;color:var(--bad)}
@@ -3392,7 +3394,25 @@ async function boot(){
     else if (S.role === "admin" && S.view === "review") renderRota();
   }, 30000);
 }
+// A new version on the site: the page reloads by itself when nothing is being typed or saved
+// (an app added to the iPhone home screen otherwise keeps the old page).
+const APP_V = "20261208c";
+async function checkVersion(){
+  try {
+    const v = (await (await fetch("version.txt?" + Date.now(), {cache: "no-store"})).text()).trim();
+    if (!/^\d{8}[a-z]?$/.test(v) || v === APP_V) return;
+    const busy = S.form.dirty || S.form.swtDirty || S.form.saving || S.night.dirty || S.night.swiDirty || S.night.saving;
+    // at most once every 3 minutes, so a page still cached on the way never reloads in a loop
+    let last = 0; try { last = Number(sessionStorage.getItem("reloadAt")) || 0; } catch (e) {}
+    if (busy || Date.now() - last < 180000) return;
+    try { sessionStorage.setItem("reloadAt", String(Date.now())); } catch (e) {}
+    location.reload();
+  } catch (e) {}
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkVersion(); });
+setInterval(checkVersion, 5 * 60000);
 boot();
+checkVersion();
 </script>
 </body>
 </html>
