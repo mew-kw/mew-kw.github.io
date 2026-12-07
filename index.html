@@ -290,6 +290,10 @@ body[data-role="shift"] .dcrs{grid-template-columns:1fr}
 .nrow .u{font-family:var(--font-num);font-size:.75rem;color:var(--muted)}
 .nrow.bad .num-in{border-color:var(--bad);background:var(--bad-soft)}
 form.ro .num-in{background:transparent;border-style:dashed}
+.pdfbox{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.4);display:grid;place-items:center;padding:16px}
+.pdfcard{width:100%;max-width:420px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.pdfcard .primary{flex:1}
+.pdfdl{display:inline-flex;align-items:center;justify-content:center;color:inherit;text-decoration:none}
 .nrow .num-in.auto{color:var(--accent);background:var(--accent-soft)}
 .calc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .calc div{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);min-width:0}
@@ -636,11 +640,23 @@ form.ro .num-in{background:transparent;border-style:dashed}
 </main>
 <footer class="credit" dir="ltr">Developed by <span dir="rtl">مشعل الفريح</span><span class="rc">Protected by reCAPTCHA · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Privacy</a> · <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer">Terms</a></span></footer>
 <div id="toast" role="status" aria-live="polite"></div>
+<div class="pdfbox" id="pdfbox" hidden role="dialog" aria-modal="true" aria-labelledby="pdf-t">
+  <div class="card pdfcard">
+    <h2 id="pdf-t">طباعة</h2>
+    <p class="hint" id="pdf-msg" role="status"></p>
+    <div class="exports" id="pdf-acts" hidden>
+      <button type="button" class="primary" id="pdf-print">طباعة</button>
+      <a class="ghost pdfdl" id="pdf-dl" href="#" download>تنزيل PDF</a>
+    </div>
+    <button type="button" class="ghost" id="pdf-close">رجوع</button>
+  </div>
+</div>
 <div id="printarea" dir="ltr"></div>
 
 <script src="config.js?v=20261201b"></script>
 <script type="module">
 import {NIGHT_FIELDS, NIGHT_KEYS, nightCalc, nightTotal, cleanNight, nightMerge, buildDistillerSheet, sheetFileName, packMonth, unpackMonth, fingerprint, monthCoverage, changes, plainMs, stationSwi} from "./distiller.js?v=20261208b";
+import {sheetsPdf} from "./printpdf.js?v=20261208a";
 /* ---------- the sheet ---------- */
 // [Sl.#, description, unit, fixed decimals]
 const ITEMS = [
@@ -1310,9 +1326,36 @@ window.addEventListener("load",function(){setTimeout(function(){try{window.print
   const d = f.contentWindow.document; d.open(); d.write(page.replace(/<script>[\s\S]*?<\/script>/, "")); d.close();
   setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { toast("المتصفح ما سمح بالطباعة."); } setTimeout(() => f.remove(), 60000); }, 300);
 }
+// Print = a PDF (A4 landscape, a sheet a page; printpdf.js). The box that opens offers Print / share
+// (the share sheet on a phone has Print, also in the iPhone home-screen app) and Download. If the PDF
+// cannot be made, the old print page opens.
+let PDFX = null;
+const isPhone = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform || ""));
+function pdfBox(state, msg){
+  $("pdfbox").hidden = state === "off";
+  $("pdf-msg").textContent = msg || "";
+  $("pdf-acts").hidden = state !== "ready";
+}
+async function printPdf(html, title){
+  if (PDFX && PDFX.url) { try { URL.revokeObjectURL(PDFX.url); } catch (e) {} }
+  PDFX = null; pdfBox("busy", "يجهز ملف PDF…");
+  try {
+    const blob = await sheetsPdf(html), name = title + ".pdf";
+    PDFX = {blob, name, url: URL.createObjectURL(blob)};
+    $("pdf-dl").href = PDFX.url; $("pdf-dl").setAttribute("download", name);
+    pdfBox("ready", isPhone() ? "اضغط \"طباعة\" وتطلع قائمة المشاركة، اختار منها طباعة." : "اضغط \"طباعة\" ينفتح الملف بصفحة جديدة واطبعه منها، أو نزّله.");
+  } catch (e) { pdfBox("off"); printDoc(html, title); }
+}
+function onPdfPrint(){
+  if (!PDFX) return;
+  let f = null; try { f = new File([PDFX.blob], PDFX.name, {type: "application/pdf"}); } catch (e) {}
+  if (f && isPhone() && navigator.canShare && navigator.canShare({files: [f]})) { navigator.share({files: [f]}).catch(() => {}); return; }
+  const w = window.open(PDFX.url, "_blank");
+  if (!w) $("pdf-dl").click();
+}
 function printSheet(){
   if (!S.date) return;
-  printDoc(visibleGroups().map(printPage).join(""), "DCR Operator Log " + dmy(S.date));
+  printPdf(visibleGroups().map(printPage).join(""), "DCR Operator Log " + dmy(S.date));
 }
 
 /* ---------- Excel (.xlsx written here, no outside library) ---------- */
@@ -1536,7 +1579,7 @@ function printNightPage(docs, sdocs, date, n){
 function printNight(){
   if (!S.date) return;
   const list = S.role === "shift" ? [S.dcr] : [1, 2];
-  printDoc(list.map(n => printNightPage(S.night.docs, S.docs, S.date, n)).join(""), "Night Reading " + dmy(S.date));
+  printPdf(list.map(n => printNightPage(S.night.docs, S.docs, S.date, n)).join(""), "Night Reading " + dmy(S.date));
 }
 function nxmsg(t, good){ const el = $("n-xmsg"); el.textContent = t || ""; el.classList.toggle("good", !!good); }
 // One worksheet per DCR, laid out like the printed page.
@@ -3286,6 +3329,7 @@ function wire(){
   on("x-day", "click", exportDay); on("x-month", "click", exportMonth); on("x-copy", "click", copySheet);
   on("x-dist", "click", exportDistiller); on("x-backup", "click", exportBackup);
   on("x-print", "click", printSheet);
+  on("pdf-print", "click", onPdfPrint); on("pdf-close", "click", () => pdfBox("off"));
   on("n-print", "click", printNight); on("n-xday", "click", exportNightDay); on("n-xmonth", "click", exportNightMonth);
   on("missing", "click", onMissing);
   on("ch-units", "click", ev => { const k = pressed(ev, "chunit"); if (!k) return; CH.unit = k; renderCharts(); });
