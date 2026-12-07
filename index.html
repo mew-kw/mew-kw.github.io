@@ -1266,10 +1266,41 @@ function printPage(g){
   h += `<div class="pf"><span>Reading · DCR Operator Log</span><span>Printed ${dmy(ymd(kw()))} ${hm(nowMs())}</span></div></section>`;
   return h;
 }
+// The sheet opens on a page of its own (a new tab) with a print button, and the print dialog opens by itself.
+// The print styles are the ones of this page (@media print). If the browser does not open the tab,
+// the sheet is printed from a hidden frame.
+function printCss(){
+  let t = "";
+  for (const sh of document.styleSheets) {
+    let rs; try { rs = sh.cssRules; } catch (e) { continue; }
+    for (const r of rs) if (r.media && /print/.test(r.media.mediaText)) for (const x of r.cssRules) if (!/body>\*/.test(x.selectorText || "")) t += x.cssText + "\n";
+  }
+  return t;
+}
+function printDoc(body, title){
+  const css = printCss();
+  const page = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=1120"><title>${esc(title)}</title><style>${css}
+body{margin:16px;background:#fff;color:#000}
+.tools{display:flex;gap:10px;align-items:center;margin-bottom:14px;font-family:system-ui,sans-serif;direction:rtl}
+.tools button{font:inherit;font-size:16px;padding:10px 22px;border-radius:8px;border:1px solid #0B6B76;background:#0B6B76;color:#fff;cursor:pointer}
+.tools span{font-size:14px;color:#555}
+.pp{margin-bottom:28px}
+@media print{.tools{display:none !important} body{margin:0}}</style></head><body>` +
+    `<div class="tools"><button type="button" id="go">طباعة</button><span>إذا ما طلعت نافذة الطباعة اضغط الزر.</span></div>` +
+    `<div id="printarea" dir="ltr">${body}</div>` +
+    `<script>document.getElementById("go").onclick=function(){window.print()};window.addEventListener("load",function(){setTimeout(function(){try{window.print()}catch(e){}},400)});<\/script></body></html>`;
+  let w = null;
+  try { w = window.open("", "_blank"); } catch (e) {}
+  if (w) { w.document.open(); w.document.write(page); w.document.close(); return; }
+  const f = document.createElement("iframe");
+  f.setAttribute("aria-hidden", "true"); f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+  document.body.appendChild(f);
+  const d = f.contentWindow.document; d.open(); d.write(page.replace(/<script>[\s\S]*?<\/script>/, "")); d.close();
+  setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { toast("المتصفح ما سمح بالطباعة."); } setTimeout(() => f.remove(), 60000); }, 300);
+}
 function printSheet(){
   if (!S.date) return;
-  $("printarea").innerHTML = visibleGroups().map(printPage).join("");
-  window.print();
+  printDoc(visibleGroups().map(printPage).join(""), "DCR Operator Log " + dmy(S.date));
 }
 
 /* ---------- Excel (.xlsx written here, no outside library) ---------- */
@@ -1493,8 +1524,7 @@ function printNightPage(docs, sdocs, date, n){
 function printNight(){
   if (!S.date) return;
   const list = S.role === "shift" ? [S.dcr] : [1, 2];
-  $("printarea").innerHTML = list.map(n => printNightPage(S.night.docs, S.docs, S.date, n)).join("");
-  window.print();
+  printDoc(list.map(n => printNightPage(S.night.docs, S.docs, S.date, n)).join(""), "Night Reading " + dmy(S.date));
 }
 function nxmsg(t, good){ const el = $("n-xmsg"); el.textContent = t || ""; el.classList.toggle("good", !!good); }
 // One worksheet per DCR, laid out like the printed page.
