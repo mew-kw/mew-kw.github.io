@@ -147,6 +147,7 @@ h2{font-size:1.0625rem;font-weight:600;line-height:1.3;margin:0;text-wrap:balanc
 .row{display:grid;grid-template-columns:26px minmax(0,1fr) 112px 58px;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
 .row .n{font-family:var(--font-num);font-size:.8125rem;color:var(--muted);text-align:right}
 .row label{display:flex;flex-direction:column;line-height:1.25;font-size:.9375rem;min-width:0;overflow-wrap:anywhere}
+.tag{font-family:var(--font-num);font-size:.6875rem;font-weight:600;letter-spacing:.02em;color:var(--accent);white-space:nowrap}
 .row .prev{font-family:var(--font-num);font-size:.8125rem;color:var(--muted);font-variant-numeric:tabular-nums;text-align:center}
 form.idle .rows{opacity:.55}
 .actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:sticky;bottom:0;background:var(--surface);padding:12px 0 4px;border-top:1px solid var(--line);margin-top:4px}
@@ -357,7 +358,10 @@ form.ro .num-in{background:transparent;border-style:dashed}
   .pp table{width:100%;border-collapse:collapse;border-spacing:0;table-layout:fixed;font-family:Arial,Helvetica,sans-serif;font-size:7pt}
   .pp th,.pp td{border:.6pt solid #000 !important;padding:1.5px 2px;color:#000;background:#fff;white-space:nowrap;overflow:hidden;text-align:center;font-weight:400;height:15px}
   .pp thead th{font-weight:700;background:#e9e9e9 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .pp .dsc{text-align:left} .pp .ut{font-size:6.5pt}
+  .pp .dsc{text-align:left} .pp .ut,.pp .cd{font-size:6.5pt}
+  .pp table.nt{font-size:8pt} .pp table.nt th,.pp table.nt td{height:16px}
+  .pp table.nt tr.sep th{background:#e9e9e9 !important;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .pp table.nt .tt{font-weight:700;border-left:1.6pt solid #000 !important}
   .pp .us{border-left:1.6pt solid #000 !important}
   .pp tfoot th,.pp tfoot td{font-weight:700}
   .pp .sig{display:flex;justify-content:space-between;gap:16px;margin-top:10px;font-size:8.5pt}
@@ -525,6 +529,12 @@ form.ro .num-in{background:transparent;border-style:dashed}
       <div class="card">
         <div class="cardhead"><h2>الإجمالي</h2><p class="hint" dir="ltr">Gross Water (MIG) = Production (A) × 0.00022</p></div>
         <div class="scroller"><table class="nsum" id="n-sum"></table></div>
+        <div class="exports">
+          <button type="button" class="ghost" id="n-print">طباعة ورقة النايت</button>
+          <button type="button" class="ghost" id="n-xday" hidden>Excel النايت لهاليوم</button>
+          <button type="button" class="ghost" id="n-xmonth" hidden>Excel النايت للشهر كله</button>
+          <span class="fmsg" id="n-xmsg" role="status"></span>
+        </div>
       </div>
     </section>
 
@@ -558,6 +568,7 @@ form.ro .num-in{background:transparent;border-style:dashed}
         <p class="hint" id="am-src"></p>
         <div class="exports">
           <button type="button" class="ghost" id="am-xlsx">Excel الشهر</button>
+          <button type="button" class="ghost" id="am-nxlsx">Excel النايت</button>
           <button type="button" class="ghost" id="am-dist" dir="ltr">Distiller sheet</button>
           <button type="button" class="ghost" id="am-json">ملف الشهر (نسخة)</button>
           <button type="button" class="ghost" id="am-save">تحديث النسخة المحفوظة</button>
@@ -579,7 +590,7 @@ form.ro .num-in{background:transparent;border-style:dashed}
 
     <section class="view" id="view-review" role="tabpanel" aria-labelledby="tab-review" hidden>
       <div class="card monthly" id="monthly" hidden>
-        <div><h2>قراءات شهر <span dir="ltr" id="mo-name"></span> اكتملت</h2><p class="hint" id="mo-msg">نزّل ملف Excel واحفظه عندك. التنبيه يختفي بعد التنزيل.</p></div>
+        <div><h2>قراءات شهر <span dir="ltr" id="mo-name"></span> اكتملت</h2><p class="hint" id="mo-msg">نزّل ملفات Excel (القراءات و Night Reading) واحفظها عندك. التنبيه يختفي بعد التنزيل.</p></div>
         <button type="button" class="primary" id="mo-get">تنزيل Excel الشهر</button>
       </div>
       <div class="card monthly bkcard" id="bkcard" hidden>
@@ -643,6 +654,11 @@ const ITEMS = [
   [21,"Vacuum First Stage","BarA",2],[22,"Vacuum Last Stage","BarA",2],[23,"Antiscalent Chemical Flow","Kg/Hr"],
   [24,"Sodium Sulphite Flow","Kg/Hr"],[25,"Sea water outlet Temp. from HRS","°C"]
 ];
+// instrument tag of each item, as written on the paper sheet
+const CODES = {1:"FR-412",2:"AR-411",3:"TI-405",4:"FR-101",5:"FR-111",6:"FR-321",7:"TR-205",8:"FR-601",9:"TI-102",10:"TR-602",
+  11:"FR-701",12:"AR-701",13:"AR-701C",14:"TR-701",15:"FR-702",16:"FR-301",17:"LI-201",18:"PI-604",19:"TI-311",20:"TI-313",
+  21:"PI-401",22:"PI-402",23:"FR-501",24:"FR-511",25:"TI-104"};
+const codeOf = n => CODES[n] || "";
 const UNITS = ["D1A","D1B","D2A","D2B","D3A","D3B","D4A","D4B","D5A","D5B","D6A","D6B","D7A","D7B","D8A","D8B"];
 const GROUPS = [0,1,2,3].map(i => UNITS.slice(i*4, i*4+4));          // one paper sheet = 4 distillers
 const GROUP_LABEL = GROUPS.map(g => g[0] + "–" + g[3]);
@@ -856,7 +872,7 @@ function seg(id, items, current, attr){
 function buildRows(){
   $("rows").innerHTML = ITEMS.map(it =>
     `<div class="row" id="r${it[0]}"><span class="n">${it[0]}</span>` +
-    `<label for="v${it[0]}">${esc(it[1])}<span class="u">${esc(it[2])}</span></label>` +
+    `<label for="v${it[0]}"><span>${esc(it[1])} <span class="tag">${esc(codeOf(it[0]))}</span></span><span class="u">${esc(it[2])}</span></label>` +
     `<input class="num-in" id="v${it[0]}" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next">` +
     `<span class="prev" id="p${it[0]}"></span></div>`).join("");
 }
@@ -1057,7 +1073,7 @@ function renderSheet(){
     grp.map(u => `<th colspan="6" class="us">${u}</th>`).join("") + `</tr><tr>` +
     grp.map(u => SLOTS.map((s, i) => `<th class="${i ? "" : "us"}${mine[u + s] ? " mine" : ""}">${SLOT_LABEL[s]}</th>`).join("")).join("") + `</tr></thead><tbody>`;
   for (const it of ITEMS) {
-    h += `<tr><td class="c0">${it[0]}</td><td class="c1">${esc(it[1])}</td><td class="c2">${esc(it[2])}</td>` + grp.map(u => SLOTS.map((sl, i) => {
+    h += `<tr><td class="c0">${it[0]}</td><td class="c1">${esc(it[1])} <span class="tag">${esc(codeOf(it[0]))}</span></td><td class="c2">${esc(it[2])}</td>` + grp.map(u => SLOTS.map((sl, i) => {
       const e = entries[u + sl]; const x = e ? e.v[it[0]] : null;
       const t = isNum(x) ? fmt(x, it[3]) : (e && e.st === "run" ? "—" : "");
       return `<td class="v${i ? "" : " us"}${t === "—" ? " dash" : ""}${mine[u + sl] ? " mine" : ""}">${t}</td>`;
@@ -1212,20 +1228,20 @@ function printPage(g){
   let anyIdle = false;
   for (const u of grp) for (const sl of SLOTS) { const e = entryOf(u, sl); entries[u + sl] = e; if (e && e.st !== "run") anyIdle = true; }
   let day = ""; try { day = new Intl.DateTimeFormat("en-GB", {weekday:"long"}).format(parseYmd(S.date)); } catch (e) {}
-  const cols = `<colgroup><col style="width:2.2%"><col style="width:14.6%"><col style="width:4%">` + grp.map(() => SLOTS.map(() => `<col style="width:3.3%">`).join("")).join("") + `</colgroup>`;
+  const cols = `<colgroup><col style="width:2.2%"><col style="width:14.6%"><col style="width:5%"><col style="width:3.8%">` + grp.map(() => SLOTS.map(() => `<col style="width:3.1%">`).join("")).join("") + `</colgroup>`;
   let h = `<section class="pp"><div class="ph"><div class="l">MINISTRY OF ELECTRICITY &amp; WATER<br>DOHA WEST POWER STATION<br>DISTILLATION PLANT</div>` +
     `<div class="c"><b>DCR OPERATOR LOG SHEET</b><span>${esc(GROUP_LABEL[g])} · DCR ${g < 2 ? 1 : 2}</span></div>` +
     `<div class="r">Date: <u>${dmy(S.date)}</u> ${esc(day)}<br>Sea Water Temperature: <u>${sw === null ? "" : fmt(sw)}</u> °C</div></div>`;
-  h += `<table>${cols}<thead><tr><th rowspan="2">Sl.#</th><th rowspan="2" class="dsc">Description</th><th rowspan="2">Unit</th>` +
+  h += `<table>${cols}<thead><tr><th rowspan="2">Sl.#</th><th rowspan="2" class="dsc">Description</th><th rowspan="2">Code</th><th rowspan="2">Unit</th>` +
     grp.map(u => `<th colspan="6" class="us">${u}</th>`).join("") + `</tr><tr>` +
     grp.map(() => SLOTS.map((s, i) => `<th${i ? "" : ' class="us"'}>${SLOT_LABEL[s]}</th>`).join("")).join("") + `</tr></thead><tbody>`;
   for (const it of ITEMS) {
-    h += `<tr><td>${it[0]}</td><td class="dsc">${esc(it[1])}</td><td class="ut">${esc(it[2])}</td>` + grp.map(u => SLOTS.map((sl, i) => {
+    h += `<tr><td>${it[0]}</td><td class="dsc">${esc(it[1])}</td><td class="cd">${esc(codeOf(it[0]))}</td><td class="ut">${esc(it[2])}</td>` + grp.map(u => SLOTS.map((sl, i) => {
       const e = entries[u + sl], x = e ? e.v[it[0]] : null;
       return `<td${i ? "" : ' class="us"'}>${isNum(x) ? fmt(x, it[3]) : ""}</td>`;
     }).join("")).join("") + `</tr>`;
   }
-  const foot = (label, fn) => `<tr><td></td><th class="dsc">${label}</th><td></td>` + grp.map(u => SLOTS.map((sl, i) => `<td${i ? "" : ' class="us"'}>${fn(entries[u + sl])}</td>`).join("")).join("") + `</tr>`;
+  const foot = (label, fn) => `<tr><td></td><th class="dsc">${label}</th><td></td><td></td>` + grp.map(u => SLOTS.map((sl, i) => `<td${i ? "" : ' class="us"'}>${fn(entries[u + sl])}</td>`).join("")).join("") + `</tr>`;
   h += `</tbody><tfoot>` + (anyIdle ? foot("Status", e => e ? STATUS_EN[e.st] : "") : "") + foot("Shift", e => e && e.s ? e.s : "") + foot("Operator Sign.", () => "") + `</tfoot></table>`;
   h += `<div class="sig"><span>M Shift Engineer</span><span>A Shift Engineer</span><span>N Shift Engineer</span><span>Plant Engineer</span></div>`;
   h += `<div class="pf"><span>Reading · DCR Operator Log</span><span>Printed ${dmy(ymd(kw()))} ${hm(nowMs())}</span></div></section>`;
@@ -1325,18 +1341,18 @@ function dayBook(date, docs){
     const sw = swtIn(docs, g); const rows = [];
     rows.push([{v:"DCR Operator Log Sheet", s:1}]);
     rows.push([{v:"Date: " + dmy(date), s:6}, null, null, {v:"Sea Water Temperature: " + (sw === null ? "" : fmt(sw) + " °C"), s:6}]);
-    const h1 = [{v:"Sl. #", s:2},{v:"Description", s:2},{v:"Unit", s:2}], h2 = [{v:"", s:2},{v:"", s:2},{v:"", s:2}];
+    const h1 = [{v:"Sl. #", s:2},{v:"Description", s:2},{v:"Code", s:2},{v:"Unit", s:2}], h2 = [{v:"", s:2},{v:"", s:2},{v:"", s:2},{v:"", s:2}];
     grp.forEach(u => SLOTS.forEach((sl, i) => { h1.push({v: i ? "" : u, s:2}); h2.push({v:SLOT_LABEL[sl], s:2}); }));
     rows.push(h1, h2);
     for (const it of ITEMS) {
-      const r = [{v:it[0], s:3},{v:it[1], s:4},{v:it[2], s:3}];
+      const r = [{v:it[0], s:3},{v:it[1], s:4},{v:codeOf(it[0]), s:3},{v:it[2], s:3}];
       grp.forEach(u => SLOTS.forEach(sl => { const e = entryIn(docs, u, sl); const x = e ? e.v[it[0]] : null; r.push({v: isNum(x) ? x : (e && e.st === "run" ? "—" : ""), s: it[3] ? 5 : 3}); }));
       rows.push(r);
     }
-    const foot = (label, fn) => { const r = [{v:"", s:3},{v:label, s:4},{v:"", s:3}]; grp.forEach(u => SLOTS.forEach(sl => r.push({v: fn(entryIn(docs, u, sl)), s:3}))); rows.push(r); };
+    const foot = (label, fn) => { const r = [{v:"", s:3},{v:label, s:4},{v:"", s:3},{v:"", s:3}]; grp.forEach(u => SLOTS.forEach(sl => r.push({v: fn(entryIn(docs, u, sl)), s:3}))); rows.push(r); };
     foot("Shift", e => e ? e.s : ""); foot("Status", e => e ? STATUS_EN[e.st] : "");
-    const merges = ["A1:" + colName(2 + grp.length * 6) + "1", "A3:A4", "B3:B4", "C3:C4"].concat(grp.map((u, k) => colName(3 + k * 6) + "3:" + colName(8 + k * 6) + "3"));
-    return {name: grp[0] + "-" + grp[3], rows, merges, cols:[6, 34, 9].concat(Array(grp.length * 6).fill(8)), freeze:[3, 4]};
+    const merges = ["A1:" + colName(3 + grp.length * 6) + "1", "A3:A4", "B3:B4", "C3:C4", "D3:D4"].concat(grp.map((u, k) => colName(4 + k * 6) + "3:" + colName(9 + k * 6) + "3"));
+    return {name: grp[0] + "-" + grp[3], rows, merges, cols:[6, 34, 10, 9].concat(Array(grp.length * 6).fill(8)), freeze:[4, 4]};
   });
 }
 // One worksheet per distiller, one row per recorded reading.
@@ -1344,14 +1360,14 @@ function monthBook(list){
   const by = {};
   for (const d of list) { if (!d || typeof d.date !== "string" || !Number.isInteger(d.g)) continue; (by[d.date] = by[d.date] || {})[d.g] = d; }
   const dates = Object.keys(by).sort();
-  const head = ["Date","Time","Shift","Status","Sea Water Temp (°C)"].concat(ITEMS.map(it => it[0] + " " + it[1] + " (" + it[2] + ")")).map(v => ({v, s:2}));
+  const head = ["Date","Time","Shift","Status","Sea Water Temp (°C)"].concat(ITEMS.map(it => it[0] + " " + it[1] + " " + codeOf(it[0]) + " (" + it[2] + ")")).map(v => ({v, s:2}));
   return UNITS.map(u => {
     const rows = [head];
     for (const date of dates) for (const sl of SLOTS) {
       const e = entryIn(by[date], u, sl); if (!e) continue;
       rows.push([{v:date, s:3},{v:SLOT_LABEL[sl], s:3},{v:e.s, s:3},{v:STATUS_EN[e.st], s:3},{v:swtIn(by[date], groupOf(u)), s:3}].concat(ITEMS.map(it => ({v:e.v[it[0]], s: it[3] ? 5 : 3}))));
     }
-    return {name:u, rows, cols:[12, 8, 7, 8, 20].concat(ITEMS.map(it => Math.max(14, it[1].length + it[2].length + 7))), freeze:[2, 1]};
+    return {name:u, rows, cols:[12, 8, 7, 8, 20].concat(ITEMS.map(it => Math.max(14, it[1].length + it[2].length + codeOf(it[0]).length + 8))), freeze:[2, 1]};
   });
 }
 function xmsg(t, good){ const el = $("xmsg"); el.textContent = t || ""; el.classList.toggle("good", !!good); }
@@ -1403,18 +1419,129 @@ async function onMonthly(){
   const month = S.monthly, btn = $("mo-get"); if (!month || !db) return;
   btn.disabled = true;
   try {
-    if (await monthFile(month)) { await commit(FB.setDoc(FB.doc(db, "config", "main"), {exported: month}, {merge:true}), "إعدادات الشهر"); S.cfg.exported = month; }
+    const had = await monthFile(month);
+    try { await nightMonthFile(month); } catch (e) {}
+    if (had) { await commit(FB.setDoc(FB.doc(db, "config", "main"), {exported: month}, {merge:true}), "إعدادات الشهر"); S.cfg.exported = month; }
     renderMonthly();
   } catch (err) { $("mo-msg").textContent = "ما قدرنا نجهز الملف. جرّب مرة ثانية."; }
   finally { btn.disabled = false; }
 }
 async function copySheet(){
   const grp = GROUPS[S.group]; const lines = [];
-  lines.push(["Sl.#","Description","Unit"].concat(...grp.map(u => SLOTS.map(sl => u + " " + SLOT_LABEL[sl]))).join("\t"));
-  for (const it of ITEMS) lines.push([it[0], it[1], it[2]].concat(...grp.map(u => SLOTS.map(sl => { const e = entryOf(u, sl); return e && isNum(e.v[it[0]]) ? fmt(e.v[it[0]], it[3]) : ""; }))).join("\t"));
-  lines.push(["","Shift",""].concat(...grp.map(u => SLOTS.map(sl => { const e = entryOf(u, sl); return e ? e.s : ""; }))).join("\t"));
+  lines.push(["Sl.#","Description","Code","Unit"].concat(...grp.map(u => SLOTS.map(sl => u + " " + SLOT_LABEL[sl]))).join("\t"));
+  for (const it of ITEMS) lines.push([it[0], it[1], codeOf(it[0]), it[2]].concat(...grp.map(u => SLOTS.map(sl => { const e = entryOf(u, sl); return e && isNum(e.v[it[0]]) ? fmt(e.v[it[0]], it[3]) : ""; }))).join("\t"));
+  lines.push(["","Shift","",""].concat(...grp.map(u => SLOTS.map(sl => { const e = entryOf(u, sl); return e ? e.s : ""; }))).join("\t"));
   try { await navigator.clipboard.writeText(lines.join("\n")); xmsg("انسخت الورقة. الصقها بالإكسل.", true); }
   catch (e) { xmsg("المتصفح ما سمح بالنسخ."); }
+}
+
+/* ---------- Night Reading: print the day, Excel for the day and the month ---------- */
+// Rows of one DCR's night table: the fields typed in, then what is calculated from them.
+const NIGHT_CALC_ROWS = [
+  ["A", "Production (A)", "T", 2, true], ["B", "Condensate Return (B)", "T", 2, true], ["C", "Spray Water (C)", "T", 2, true],
+  ["MIG", "Gross Water", "MIG", 5, true], ["GOR", "GOR  A/(B+C)", "", 4, false], ["D", "Brine Recirculation (D)", "T", 2, false],
+  ["E", "Makeup (E)", "T", 2, false], ["BCR", "Brine Conc. Ratio", "", 4, false], ["CHKG", "Chemical (Antiscalant)", "KG", 2, true],
+  ["SSKG", "Sodium Sulphite", "KG", 2, true], ["LPT", "24h LP Steam", "T", 2, true], ["SWT", "Sea Water", "T", 2, true],
+  ["SWMIG", "Sea Water", "MIGPD", 4, true]
+];
+const rnd = (x, dp) => isNum(x) ? Math.round(x * Math.pow(10, dp)) / Math.pow(10, dp) : null;
+const nightFileName = month => "Night Reading-" + month + ".xlsx";
+function nightDayData(docs, n){
+  const units = DCR_UNITS[n - 1], es = units.map(u => nightEntryIn(docs, u)), cs = es.map(e => e ? nightCalc(e.v) : null);
+  return {units, es, cs, tot: nightTotal(cs)};
+}
+function printNightPage(docs, date, n){
+  const d = nightDayData(docs, n), sw = stationSwi(docs);
+  let day = ""; try { day = new Intl.DateTimeFormat("en-GB", {weekday:"long"}).format(parseYmd(date)); } catch (e) {}
+  const cols = `<colgroup><col style="width:21%"><col style="width:6%">` + d.units.map(() => `<col style="width:8%">`).join("") + `<col style="width:9%"></colgroup>`;
+  let h = `<section class="pp"><div class="ph"><div class="l">MINISTRY OF ELECTRICITY &amp; WATER<br>DOHA WEST POWER STATION<br>DISTILLATION PLANT</div>` +
+    `<div class="c"><b>NIGHT READING</b><span>Distillers Daily Performance Data · DCR ${n}</span></div>` +
+    `<div class="r">Date: <u>${dmy(date)}</u> ${esc(day)}<br>S.W Inlet Temp (00:00): <u>${sw === null ? "" : fmt(sw)}</u> °C</div></div>`;
+  h += `<table class="nt">${cols}<thead><tr><th class="dsc">Description</th><th>Unit</th>` + d.units.map(u => `<th>${u}</th>`).join("") + `<th>DCR ${n}</th></tr></thead><tbody>`;
+  for (const f of NIGHT_FIELDS) h += `<tr><td class="dsc">${esc(f[1])}</td><td class="ut">${esc(f[2])}</td>` + d.es.map(e => `<td>${e && isNum(e.v[f[0]]) ? fmt(e.v[f[0]], f[3]) : ""}</td>`).join("") + `<td></td></tr>`;
+  h += `<tr class="sep"><th class="dsc" colspan="${d.units.length + 3}">Calculated</th></tr>`;
+  for (const r of NIGHT_CALC_ROWS) {
+    const t = r[4] && d.tot.n ? d.tot[r[0]] : null;
+    h += `<tr><td class="dsc">${esc(r[1])}</td><td class="ut">${esc(r[2])}</td>` + d.cs.map(c => `<td>${c && isNum(c[r[0]]) ? c[r[0]].toFixed(r[3]) : ""}</td>`).join("") + `<td class="tt">${isNum(t) ? t.toFixed(r[3]) : ""}</td></tr>`;
+  }
+  h += `</tbody><tfoot><tr><th class="dsc">Shift</th><td></td>` + d.es.map(e => `<td>${e && e.s ? e.s : ""}</td>`).join("") + `<td>${d.tot.n ? d.tot.n + " on" : ""}</td></tr>` +
+    `<tr><th class="dsc">Operator Sign.</th><td></td>` + d.units.map(() => `<td></td>`).join("") + `<td></td></tr></tfoot></table>`;
+  h += `<div class="sig"><span>N Shift Engineer</span><span>Plant Engineer</span></div>`;
+  h += `<div class="pf"><span>Reading · Night Reading</span><span>Printed ${dmy(ymd(kw()))} ${hm(nowMs())}</span></div></section>`;
+  return h;
+}
+// A shift prints its own DCR, the admin both. The day's sheet as it is open.
+function printNight(){
+  if (!S.date) return;
+  const list = S.role === "shift" ? [S.dcr] : [1, 2];
+  $("printarea").innerHTML = list.map(n => printNightPage(S.night.docs, S.date, n)).join("");
+  window.print();
+}
+function nxmsg(t, good){ const el = $("n-xmsg"); el.textContent = t || ""; el.classList.toggle("good", !!good); }
+// One worksheet per DCR, laid out like the printed page.
+function nightDayBook(date, docs){
+  const sw = stationSwi(docs);
+  return [1, 2].map(n => {
+    const d = nightDayData(docs, n), rows = [], last = d.units.length + 2;
+    rows.push([{v:"Night Reading · DCR " + n, s:1}]);
+    rows.push([{v:"Date: " + dmy(date), s:6}, null, {v:"S.W Inlet Temp (00:00): " + (sw === null ? "" : fmt(sw) + " °C"), s:6}]);
+    rows.push([{v:"Description", s:2},{v:"Unit", s:2}].concat(d.units.map(u => ({v:u, s:2})), [{v:"DCR " + n, s:2}]));
+    for (const f of NIGHT_FIELDS) rows.push([{v:f[1], s:4},{v:f[2], s:3}].concat(d.es.map(e => ({v: e && isNum(e.v[f[0]]) ? e.v[f[0]] : "", s: f[3] ? 5 : 3})), [{v:"", s:3}]));
+    rows.push([{v:"Calculated", s:6}]);
+    for (const r of NIGHT_CALC_ROWS) {
+      const t = r[4] && d.tot.n ? d.tot[r[0]] : null;
+      rows.push([{v:r[1], s:4},{v:r[2], s:3}].concat(d.cs.map(c => ({v: c ? rnd(c[r[0]], r[3]) : "", s:3})), [{v: rnd(t, r[3]), s:3}]));
+    }
+    rows.push([{v:"Shift", s:4},{v:"", s:3}].concat(d.es.map(e => ({v: e ? e.s : "", s:3})), [{v: d.tot.n ? d.tot.n + " on" : "", s:3}]));
+    return {name:"DCR " + n, rows, merges:["A1:" + colName(last) + "1"], cols:[34, 8].concat(Array(d.units.length).fill(11), [12]), freeze:[2, 3]};
+  });
+}
+// One worksheet per distiller (a row a day), and one of the daily totals.
+function nightMonthBook(month, list){
+  const by = {};
+  for (const x of list || []) { if (!x || typeof x.date !== "string" || ![0, 1, 2].includes(x.dcr)) continue; (by[x.date] = by[x.date] || {})[x.dcr] = x; }
+  const dates = Object.keys(by).filter(d => d.slice(0, 7) === month).sort();
+  const head = ["Date","Shift"].concat(NIGHT_FIELDS.map(f => f[1] + " (" + f[2] + ")"), NIGHT_CALC_ROWS.map(r => r[1] + (r[2] ? " (" + r[2] + ")" : ""))).map(v => ({v, s:2}));
+  const sheets = UNITS.map(u => {
+    const rows = [head];
+    for (const date of dates) {
+      const e = nightEntryIn(by[date], u); if (!nightFilled(e)) continue;
+      const c = nightCalc(e.v);
+      rows.push([{v:date, s:3},{v:e.s, s:3}].concat(NIGHT_FIELDS.map(f => ({v:e.v[f[0]], s: f[3] ? 5 : 3})), NIGHT_CALC_ROWS.map(r => ({v: c ? rnd(c[r[0]], r[3]) : null, s:3}))));
+    }
+    return {name:u, rows, cols:[12, 7].concat(NIGHT_FIELDS.map(f => Math.max(12, f[1].length + f[2].length + 4)), NIGHT_CALC_ROWS.map(r => Math.max(12, r[1].length + r[2].length + 4))), freeze:[2, 1]};
+  });
+  const TK = [["n","On"],["MIG","Gross MIG"],["A","Production T"],["LPT","LP Steam T"],["CHKG","Chemical KG"],["SSKG","Sod. Sulphite KG"]];
+  const th = ["Date","S.W Inlet 00:00 (°C)"];
+  for (const g of ["DCR 1","DCR 2","Station"]) for (const k of TK) th.push(g + " " + k[1]);
+  const trows = [th.map(v => ({v, s:2}))];
+  for (const date of dates) {
+    const t1 = nightDayData(by[date], 1).tot, t2 = nightDayData(by[date], 2).tot;
+    if (!t1.n && !t2.n && stationSwi(by[date]) === null) continue;
+    const st = {}; for (const k of TK) st[k[0]] = rnd(t1[k[0]] + t2[k[0]], 6);
+    const r = [{v:date, s:3},{v:stationSwi(by[date]), s:3}];
+    for (const t of [t1, t2, st]) for (const k of TK) r.push({v: rnd(t[k[0]], k[0] === "MIG" ? 5 : 2), s:3});
+    trows.push(r);
+  }
+  return [{name:"Totals", rows:trows, cols:[12, 18].concat(Array(TK.length * 3).fill(14)), freeze:[2, 1]}].concat(sheets);
+}
+function exportNightDay(){
+  nxmsg("");
+  if (!S.night.loaded) { nxmsg("لحظة، قراءات النايت للحين ما وصلت."); return; }
+  download("Night Reading-" + S.date + ".xlsx", makeXlsx(nightDayBook(S.date, S.night.docs)), t => nxmsg(t, true));
+}
+async function nightMonthFile(month, say){
+  const list = await monthDocs("night", month);
+  if (!list.some(x => x && x.dcr > 0)) return false;
+  download(nightFileName(month), makeXlsx(nightMonthBook(month, list)), say);
+  return true;
+}
+async function exportNightMonth(){
+  if (!db || !S.date) return;
+  const btn = $("n-xmonth"); btn.disabled = true; nxmsg("");
+  try { if (!(await nightMonthFile(monthOf(S.date), t => nxmsg(t, true)))) nxmsg("ما في Night Reading مسجلة بهالشهر."); }
+  catch (err) { nxmsg("ما قدرنا نجيب قراءات الشهر. جرّب مرة ثانية."); }
+  finally { btn.disabled = false; }
 }
 
 /* ---------- notices ---------- */
@@ -1730,7 +1857,7 @@ function keptName(r, k){
   if (k === "swi") return "S.W Inlet Temp (00:00)";
   if (r.col === "night") { const f = NIGHT_FIELDS.find(x => x[0] === k); return f ? f[1] : k; }
   if (r.col === "sup") return k;
-  const it = ITEMS.find(x => String(x[0]) === String(k)); return it ? it[0] + " " + it[1] : k;
+  const it = ITEMS.find(x => String(x[0]) === String(k)); return it ? it[0] + " " + it[1] + " " + codeOf(it[0]) : k;
 }
 const keptVals = r => Object.keys(r.v).map(k => keptName(r, k) + ": " + (isNum(r.v[k]) ? fmt(r.v[k]) : "(فاضي)"));
 const stampTxt = t => { if (!t) return ""; const d = kw(t); return ymd(d) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
@@ -1993,8 +2120,9 @@ function canEditNight(unit){
   const d = duty();
   return d.shift === S.shift && d.day === S.date && nightOpenNow();
 }
-function nightEntry(unit){
-  const d = S.night.docs[dcrOf(unit)];
+function nightEntry(unit){ return nightEntryIn(S.night.docs, unit); }
+function nightEntryIn(docs, unit){
+  const d = docs && docs[dcrOf(unit)];
   const u = d && d.u && typeof d.u === "object" ? d.u[unit] : null;
   if (!u || typeof u !== "object") return null;
   return {v: cleanNight(u.v), s: SHIFTS.includes(u.s) ? u.s : "", by: typeof u.by === "string" ? u.by : null, at: msOf(u.at), f: msOf(u.f)};
@@ -2413,7 +2541,7 @@ function itemName(kind, k){
   if (k === "swt") return "Sea Water Temperature";
   if (k === "swi") return "S.W Inlet Temp (00:00)";
   if (kind === "night") { const f = NIGHT_FIELDS.find(x => x[0] === k); return f ? f[1] : k; }
-  const it = ITEMS.find(x => String(x[0]) === k); return it ? it[0] + " " + it[1] : k;
+  const it = ITEMS.find(x => String(x[0]) === k); return it ? it[0] + " " + it[1] + " " + codeOf(it[0]) : k;
 }
 async function loadLog(){
   if (S.role !== "admin" || !db || S.log.busy) return;
@@ -2568,6 +2696,7 @@ function renderArchMonth(){
   $("am-save").textContent = meta ? "تحديث النسخة المحفوظة" : "حفظ نسخة الشهر";
   const ok = !!data && hasData(data);
   for (const id of ["am-xlsx", "am-dist", "am-json"]) $(id).disabled = !ok;
+  $("am-nxlsx").disabled = !(data && data.night.some(x => x && x.dcr > 0));
   $("am-save").disabled = !(S.arch.src === "live" && ok);
   $("am-dist").textContent = sheetFileName(month).replace(/\.xlsx$/, "");
   if (!data) { $("am-table").innerHTML = ""; $("am-count").textContent = ""; return; }
@@ -2600,6 +2729,7 @@ function archFiles(kind){
   const month = S.arch.open, data = S.arch.data; if (!month || !hasData(data)) return;
   try {
     if (kind === "xlsx") download("Reading-" + month + ".xlsx", makeXlsx(monthBook(data.sheets)), amMsg);
+    else if (kind === "night") download(nightFileName(month), makeXlsx(nightMonthBook(month, data.night)), amMsg);
     else if (kind === "dist") { const out = buildDistillerSheet({month, sheets:data.sheets, night:data.night}); download(sheetFileName(month), out.bytes, amMsg); }
     else download("Reading-" + month + ".json", new TextEncoder().encode(JSON.stringify({app:"Reading", month, at:new Date(nowMs()).toISOString(), source:S.arch.src, data})), amMsg, "application/json");
   } catch (e) { console.error(e); amMsg("ما قدرنا نجهز الملف. جرّب مرة ثانية."); }
@@ -2985,7 +3115,7 @@ function startApp(){
   S.group = groupOf(S.unit);
   b.style.setProperty("--h", admin ? "200" : String(HUE[S.shift]));
   b.classList.toggle("adm", admin);
-  for (const id of ["weekcard", "rotacard", "x-day", "x-month", "pw-open", "tab-sup", "tab-arch", "tab-log", "x-dist", "x-backup", "x-restore", "n-win"]) $(id).hidden = !admin;
+  for (const id of ["weekcard", "rotacard", "x-day", "x-month", "x-copy", "n-xday", "n-xmonth", "pw-open", "tab-sup", "tab-arch", "tab-log", "x-dist", "x-backup", "x-restore", "n-win"]) $(id).hidden = !admin;
   $("bkcard").hidden = true; $("ar-month").hidden = true;
   S.view = "";
   if (!admin && !DCR_UNITS[S.dcr - 1].includes(S.night.unit)) S.night.unit = DCR_UNITS[S.dcr - 1][0];
@@ -3087,6 +3217,7 @@ function wire(){
   on("x-day", "click", exportDay); on("x-month", "click", exportMonth); on("x-copy", "click", copySheet);
   on("x-dist", "click", exportDistiller); on("x-backup", "click", exportBackup);
   on("x-print", "click", printSheet);
+  on("n-print", "click", printNight); on("n-xday", "click", exportNightDay); on("n-xmonth", "click", exportNightMonth);
   on("missing", "click", onMissing);
   on("ch-units", "click", ev => { const k = pressed(ev, "chunit"); if (!k) return; CH.unit = k; renderCharts(); });
   on("charts", "pointermove", chartTip); on("charts", "pointerdown", chartTip);
@@ -3101,6 +3232,7 @@ function wire(){
   on("ar-grid", "click", ev => { const k = pressed(ev, "aopen"); if (k) openArchMonth(k); });
   on("am-save", "click", onArchSave);
   on("am-xlsx", "click", () => archFiles("xlsx"));
+  on("am-nxlsx", "click", () => archFiles("night"));
   on("am-dist", "click", () => archFiles("dist"));
   on("am-json", "click", () => archFiles("json"));
   on("am-table", "click", ev => { const b = ev.target.closest("button[data-date]"); if (!b) return; setView("review").then(() => pickDate(b.getAttribute("data-date"))); window.scrollTo({top:0}); });
