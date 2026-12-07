@@ -922,9 +922,10 @@ function toggleCal(open){
 // Arabic-Indic digits typed into a reading turn into Latin digits as they are typed.
 function latinize(el){
   if (!el || typeof el.value !== "string" || !/[٠-٩۰-۹٫،]/.test(el.value)) return;
-  const pos = el.selectionStart;
+  const pos = el.selectionStart, end = pos === el.value.length;
   el.value = el.value.replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g, d => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٫،]/g, ".");
-  try { el.setSelectionRange(pos, pos); } catch (e) {}
+  // typing at the end (the usual case) leaves the cursor there by itself; moving it again makes a phone scroll
+  if (!end) { try { el.setSelectionRange(pos, pos); } catch (e) {} }
 }
 function renderSegs(){
   const admin = S.role === "admin";
@@ -1018,14 +1019,16 @@ function renderMeta(){
   $("fmeta").textContent = t;
   $("del").hidden = !(e && (S.role === "admin" || e.s === S.shift));
 }
+// Write a box only when it changes: on a phone, rewriting the box being typed in makes the page jump.
+function setBox(el, v, ro){ if (el.value !== v) el.value = v; if (ro !== undefined && el.readOnly !== ro) el.readOnly = ro; }
 function fillForm(){
   const e = entryOf(S.unit, S.slot);
   const lock = S.form.lock = slotLocked(S.slot);         // a shift's reading time that has not opened yet: shown, not typed in
-  for (const it of ITEMS) { $("v" + it[0]).value = e ? fmt(e.v[it[0]], it[3]) : ""; $("v" + it[0]).readOnly = lock; $("r" + it[0]).classList.remove("bad"); }
-  $("swt").readOnly = lock; $("form").classList.toggle("locked", lock);
+  for (const it of ITEMS) { setBox($("v" + it[0]), e ? fmt(e.v[it[0]], it[3]) : "", lock); $("r" + it[0]).classList.remove("bad"); }
+  if ($("swt").readOnly !== lock) $("swt").readOnly = lock; $("form").classList.toggle("locked", lock);
   S.form.st = e ? e.st : "run";
   const g = groupOf(S.unit);
-  $("swt").value = fmt(swtIn(S.docs, g)); $("swt").classList.remove("bad");
+  setBox($("swt"), fmt(swtIn(S.docs, g))); $("swt").classList.remove("bad");
   $("swtg").textContent = "sheet " + GROUP_LABEL[g];
   S.form.dirty = false; S.form.swtDirty = false;
   logBase("form", e ? e.v : null, swtIn(S.docs, g));
@@ -2315,14 +2318,14 @@ function fillNight(){
   const N = S.night, unit = N.unit, e = nightEntry(unit), ro = !canEditNight(unit);
   // boxes not typed here come from the day's readings (coloured); yesterday's Night Reading in grey
   const auto = new Set(e ? e.auto : []);
-  for (const f of NIGHT_FIELDS) { const el = $("nv-" + f[0]); el.value = e ? fmt(e.v[f[0]], f[3]) : ""; el.readOnly = ro; el.classList.toggle("auto", auto.has(f[0])); $("nr-" + f[0]).classList.remove("bad"); }
+  for (const f of NIGHT_FIELDS) { const el = $("nv-" + f[0]); setBox(el, e ? fmt(e.v[f[0]], f[3]) : "", ro); el.classList.toggle("auto", auto.has(f[0])); $("nr-" + f[0]).classList.remove("bad"); }
   const y = nightPrev(unit);
   for (const f of NIGHT_FIELDS) $("np-" + f[0]).textContent = y && isNum(y[f[0]]) ? fmt(y[f[0]], f[3]) : "";
   const ph = $("n-prehint"), t = [];
   if (auto.size) t.push("الأرقام الملونة انتقلت لحالها من القراءات العادية (معدل اليوم)، والساعات 24. عدّل الساعات إذا المقطرة ما اشتغلت اليوم كله والحسبة تتغير على طول. أي تعديل هنا ما يغير القراءات العادية.");
   if (y) t.push("الرقم الرمادي جنب كل خانة هو Night Reading أمس، والرقم البعيد عنها يتلون.");
   ph.hidden = !t.length; ph.textContent = t.join(" ");
-  const sw = nightSwi(); $("n-swi").value = fmt(sw); $("n-swi").readOnly = !(S.role === "admin" || canEditNight(DCR_UNITS[S.dcr - 1][0]));
+  const sw = nightSwi(); setBox($("n-swi"), fmt(sw), !(S.role === "admin" || canEditNight(DCR_UNITS[S.dcr - 1][0])));
   $("n-swi").classList.remove("bad");
   $("n-form").classList.toggle("ro", ro);
   $("n-unit").textContent = unit;
@@ -3292,7 +3295,9 @@ function wire(){
   on("rows", "change", () => { if (S.form.dirty) saveNow(); });
   on("swt", "change", () => { if (S.form.swtDirty) saveNow(); });
   // when the cursor leaves the form, show the stored values in sheet format (1.4 becomes 1.40)
-  on("form", "focusout", () => setTimeout(() => { if (!$("form").contains(document.activeElement) && !S.form.dirty && !S.form.swtDirty && !S.form.saving) fillForm(); }, 0));
+  // leaving the form refreshes it; moving to the next box (phone keyboard arrows) does not
+  on("form", "focusout", ev => { if (ev.relatedTarget && $("form").contains(ev.relatedTarget)) return;
+    setTimeout(() => { if (!$("form").contains(document.activeElement) && !S.form.dirty && !S.form.swtDirty && !S.form.saving) fillForm(); }, 400); });
   on("form", "keydown", ev => {
     if (ev.key !== "Enter" || !ev.target.classList || !ev.target.classList.contains("num-in")) return;
     ev.preventDefault();
@@ -3396,7 +3401,7 @@ async function boot(){
 }
 // A new version on the site: the page reloads by itself when nothing is being typed or saved
 // (an app added to the iPhone home screen otherwise keeps the old page).
-const APP_V = "20261208c";
+const APP_V = "20261208d";
 async function checkVersion(){
   try {
     const v = (await (await fetch("version.txt?" + Date.now(), {cache: "no-store"})).text()).trim();
