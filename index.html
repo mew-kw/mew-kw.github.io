@@ -1531,7 +1531,7 @@ function nightMonthBook(month, list, slist){
     }
     return {name:u, rows, cols:[12, 7].concat(NIGHT_FIELDS.map(f => Math.max(12, f[1].length + f[2].length + 4)), NIGHT_CALC_ROWS.map(r => Math.max(12, r[1].length + r[2].length + 4))), freeze:[2, 1]};
   });
-  const TK = [["n","On"],["MIG","Gross MIG"],["A","Production T"],["LPT","LP Steam T"],["CHKG","Chemical KG"],["SSKG","Sod. Sulphite KG"]];
+  const TK = [["n","On"],["MIG","Gross MIG"],["A","Production T"],["LPT","LP Steam T"],["CHKG","Chemical KG"],["SSKG","Sod. Sulphite KG"],["SWT","Sea Water T"]];
   const th = ["Date","S.W Inlet 00:00 (°C)"];
   for (const g of ["DCR 1","DCR 2","Station"]) for (const k of TK) th.push(g + " " + k[1]);
   const trows = [th.map(v => ({v, s:2}))];
@@ -2210,7 +2210,7 @@ function renderNightCalc(v){
   $("n-calc").innerHTML = c ?
     it("Production (A) T", n2(c.A)) + it("Condensate (B) T", n2(c.B)) + it("Spray (C) T", n2(c.C)) + it("Gross Water MIG", n2(c.MIG, 5)) +
     it("GOR  A/(B+C)", n2(c.GOR, 4)) + it("Brine Recirc (D) T", n2(c.D)) + it("Makeup (E) T", n2(c.E)) + it("Brine Conc. Ratio", n2(c.BCR, 4)) +
-    it("Chemical KG", n2(c.CHKG)) + it("Sodium Sulphite KG", n2(c.SSKG)) + it("24h LP Steam T", n2(c.LPT)) + it("Sea Water MIGPD", n2(c.SWMIG, 4))
+    it("Chemical KG", n2(c.CHKG)) + it("Sodium Sulphite KG", n2(c.SSKG)) + it("24h LP Steam T", n2(c.LPT)) + it("Sea Water T", n2(c.SWT)) + it("Sea Water MIGPD", n2(c.SWMIG, 4))
     : `<div style="grid-column:1/-1"><span>اكتب الساعات (To Line Hours) وتطلع الحسابات. المقطرة الواقفة تنترك فاضية.</span></div>`;
 }
 function readNight(){
@@ -2285,11 +2285,11 @@ function renderNightUnits(){
 function renderNightSum(){
   const row = (u, c) => {
     const e = nightEntry(u), h = e && isNum(e.v.h) ? fmt(e.v.h) : "";
-    return `<tr><th scope="row" class="uh">${u}</th><td>${h}</td>` + (c ? [n2(c.A), n2(c.B), n2(c.C), n2(c.MIG, 5), n2(c.GOR, 4), n2(c.BCR, 4), n2(c.CHKG), n2(c.SSKG), n2(c.LPT), n2(c.SWMIG, 4)].map(x => `<td>${x}</td>`).join("") : `<td colspan="10"></td>`) + `</tr>`;
+    return `<tr><th scope="row" class="uh">${u}</th><td>${h}</td>` + (c ? [n2(c.A), n2(c.B), n2(c.C), n2(c.MIG, 5), n2(c.GOR, 4), n2(c.BCR, 4), n2(c.CHKG), n2(c.SSKG), n2(c.LPT), n2(c.SWT), n2(c.SWMIG, 4)].map(x => `<td>${x}</td>`).join("") : `<td colspan="11"></td>`) + `</tr>`;
   };
   const tot = (label, t, cls) => `<tr class="${cls || ""}"><th scope="row" class="tot">${label}</th><td class="tot">${t.n ? t.n + " on" : ""}</td>` +
-    [n2(t.A), n2(t.B), n2(t.C), n2(t.MIG, 5), "", "", n2(t.CHKG), n2(t.SSKG), n2(t.LPT), n2(t.SWMIG, 4)].map(x => `<td class="tot">${x}</td>`).join("") + `</tr>`;
-  let h = `<thead><tr><th class="uh">Unit</th><th>Hours</th><th>Production (A) T</th><th>Condensate (B) T</th><th>Spray (C) T</th><th>Gross MIG</th><th>GOR</th><th>Brine Conc.</th><th>Chemical KG</th><th>Sod. Sulphite KG</th><th>LP Steam T</th><th>S.W MIGPD</th></tr></thead><tbody>`;
+    [n2(t.A), n2(t.B), n2(t.C), n2(t.MIG, 5), "", "", n2(t.CHKG), n2(t.SSKG), n2(t.LPT), n2(t.SWT), n2(t.SWMIG, 4)].map(x => `<td class="tot">${x}</td>`).join("") + `</tr>`;
+  let h = `<thead><tr><th class="uh">Unit</th><th>Hours</th><th>Production (A) T</th><th>Condensate (B) T</th><th>Spray (C) T</th><th>Gross MIG</th><th>GOR</th><th>Brine Conc.</th><th>Chemical KG</th><th>Sod. Sulphite KG</th><th>LP Steam T</th><th>Sea Water T</th><th>S.W MIGPD</th></tr></thead><tbody>`;
   const dcrs = S.role === "shift" ? [S.dcr] : [1, 2], station = [];
   for (const n of dcrs) {
     const cs = DCR_UNITS[n - 1].map(u => { const e = nightEntry(u); return e ? nightCalc(e.v) : null; });
@@ -2298,7 +2298,7 @@ function renderNightSum(){
   }
   if (dcrs.length > 1) h += tot("Station", nightTotal(station), "dcr2");
   const sw = nightSwi();
-  h += `</tbody><tfoot><tr><th class="tot">S.W Inlet 00:00</th><td class="tot" colspan="11" style="text-align:left">${sw === null || sw === undefined ? "—" : fmt(sw) + " °C"}</td></tr></tfoot>`;
+  h += `</tbody><tfoot><tr><th class="tot">S.W Inlet 00:00</th><td class="tot" colspan="12" style="text-align:left">${sw === null || sw === undefined ? "—" : fmt(sw) + " °C"}</td></tr></tfoot>`;
   $("n-sum").innerHTML = h;
 }
 function renderNight(force){
