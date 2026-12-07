@@ -1279,16 +1279,28 @@ function printCss(){
 }
 function printDoc(body, title){
   const css = printCss();
+  // Each sheet is laid out at the A4 landscape width (283 mm inside the margins) and, if taller than the page
+  // (196 mm), shrunk to fit, so one sheet is always one page. The bar on top (print, back) is sized for phones.
   const page = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=1120"><title>${esc(title)}</title><style>${css}
-body{margin:16px;background:#fff;color:#000}
-.tools{display:flex;gap:10px;align-items:center;margin-bottom:14px;font-family:system-ui,sans-serif;direction:rtl}
-.tools button{font:inherit;font-size:16px;padding:10px 22px;border-radius:8px;border:1px solid #0B6B76;background:#0B6B76;color:#fff;cursor:pointer}
-.tools span{font-size:14px;color:#555}
-.pp{margin-bottom:28px}
-@media print{.tools{display:none !important} body{margin:0}}</style></head><body>` +
-    `<div class="tools"><button type="button" id="go">طباعة</button><span>إذا ما طلعت نافذة الطباعة اضغط الزر.</span></div>` +
+html,body{margin:0;background:#fff;color:#000}
+#printarea{padding:12px 16px 24px}
+.pp{width:283mm;box-sizing:border-box;margin:0 auto 28px}
+.tools{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;padding:8px 12px;background:#EEF2F1;border-bottom:1px solid #C9D4D4;font-family:system-ui,-apple-system,sans-serif;direction:rtl}
+.tools button{font:inherit;font-size:16px;font-weight:600;padding:10px 26px;border-radius:8px;border:1px solid #0B6B76;cursor:pointer}
+#go{background:#0B6B76;color:#fff} #back{background:#fff;color:#0B6B76}
+@media print{.tools{display:none !important} #printarea{padding:0} .pp{margin:0}}</style></head><body>` +
+    `<div class="tools" id="tools"><button type="button" id="go">طباعة</button><button type="button" id="back">رجوع</button></div>` +
     `<div id="printarea" dir="ltr">${body}</div>` +
-    `<script>document.getElementById("go").onclick=function(){window.print()};window.addEventListener("load",function(){setTimeout(function(){try{window.print()}catch(e){}},400)});<\/script></body></html>`;
+    `<script>(function(){
+var t=document.getElementById("tools"),k=Math.min(4,Math.max(1,window.innerWidth/(screen.width||window.innerWidth)));t.style.zoom=k;
+function fit(){var mm=document.createElement("div");mm.style.cssText="position:absolute;visibility:hidden;height:196mm;width:283mm";document.body.appendChild(mm);
+var H=mm.getBoundingClientRect().height-4;mm.remove();
+document.querySelectorAll(".pp").forEach(function(p){p.style.zoom="";var h=p.getBoundingClientRect().height;if(h>H)p.style.zoom=(Math.floor(H/h*1000)/1000).toString();});}
+fit();
+document.getElementById("go").onclick=function(){window.print()};
+document.getElementById("back").onclick=function(){try{window.close()}catch(e){}setTimeout(function(){if(!window.closed){if(history.length>1)history.back();else document.body.innerHTML='<p style="font:18px system-ui;padding:24px;direction:rtl">سكّر هالصفحة وارجع للبرنامج.</p>'}},300)};
+window.addEventListener("load",function(){setTimeout(function(){try{window.print()}catch(e){}},400)});
+})();<\/script></body></html>`;
   let w = null;
   try { w = window.open("", "_blank"); } catch (e) {}
   if (w) { w.document.open(); w.document.write(page); w.document.close(); return; }
@@ -1491,8 +1503,8 @@ const NIGHT_CALC_ROWS = [
   ["A", "Production (A)", "T", 2, true], ["B", "Condensate Return (B)", "T", 2, true], ["C", "Spray Water (C)", "T", 2, true],
   ["MIG", "Gross Water", "MIG", 5, true], ["GOR", "GOR  A/(B+C)", "", 4, false], ["D", "Brine Recirculation (D)", "T", 2, false],
   ["E", "Makeup (E)", "T", 2, false], ["BCR", "Brine Conc. Ratio", "", 4, false], ["CHKG", "Chemical (Antiscalant)", "KG", 2, true],
-  ["SSKG", "Sodium Sulphite", "KG", 2, true], ["LPT", "24h LP Steam", "T", 2, true], ["SWT", "Sea Water", "T", 2, true],
-  ["SWMIG", "Sea Water", "MIGPD", 4, true]
+  ["SSKG", "Sodium Sulphite", "KG", 2, true], ["LPT", "24h LP Steam", "T", 2, true], ["SWT", "Sea Water Flow Total", "T", 2, true],
+  ["SWMIG", "Sea Water Flow", "MIGPD", 4, true]
 ];
 const rnd = (x, dp) => isNum(x) ? Math.round(x * Math.pow(10, dp)) / Math.pow(10, dp) : null;
 const nightFileName = month => "Night Reading-" + month + ".xlsx";
@@ -1561,7 +1573,7 @@ function nightMonthBook(month, list, slist){
     }
     return {name:u, rows, cols:[12, 7].concat(NIGHT_FIELDS.map(f => Math.max(12, f[1].length + f[2].length + 4)), NIGHT_CALC_ROWS.map(r => Math.max(12, r[1].length + r[2].length + 4))), freeze:[2, 1]};
   });
-  const TK = [["n","On"],["MIG","Gross MIG"],["A","Production T"],["LPT","LP Steam T"],["CHKG","Chemical KG"],["SSKG","Sod. Sulphite KG"],["SWT","Sea Water T"]];
+  const TK = [["n","On"],["MIG","Gross MIG"],["A","Production T"],["LPT","LP Steam T"],["CHKG","Chemical KG"],["SSKG","Sod. Sulphite KG"],["SWT","Sea Water Flow Total T"]];
   const th = ["Date","S.W Inlet 00:00 (°C)"];
   for (const g of ["DCR 1","DCR 2","Station"]) for (const k of TK) th.push(g + " " + k[1]);
   const trows = [th.map(v => ({v, s:2}))];
@@ -2240,7 +2252,7 @@ function renderNightCalc(v){
   $("n-calc").innerHTML = c ?
     it("Production (A) T", n2(c.A)) + it("Condensate (B) T", n2(c.B)) + it("Spray (C) T", n2(c.C)) + it("Gross Water MIG", n2(c.MIG, 5)) +
     it("GOR  A/(B+C)", n2(c.GOR, 4)) + it("Brine Recirc (D) T", n2(c.D)) + it("Makeup (E) T", n2(c.E)) + it("Brine Conc. Ratio", n2(c.BCR, 4)) +
-    it("Chemical KG", n2(c.CHKG)) + it("Sodium Sulphite KG", n2(c.SSKG)) + it("24h LP Steam T", n2(c.LPT)) + it("Sea Water T", n2(c.SWT)) + it("Sea Water MIGPD", n2(c.SWMIG, 4))
+    it("Chemical KG", n2(c.CHKG)) + it("Sodium Sulphite KG", n2(c.SSKG)) + it("24h LP Steam T", n2(c.LPT)) + it("Sea Water Flow Total T", n2(c.SWT)) + it("Sea Water MIGPD", n2(c.SWMIG, 4))
     : `<div style="grid-column:1/-1"><span>اكتب الساعات (To Line Hours) وتطلع الحسابات. المقطرة الواقفة تنترك فاضية.</span></div>`;
 }
 function readNight(){
@@ -2319,7 +2331,7 @@ function renderNightSum(){
   };
   const tot = (label, t, cls) => `<tr class="${cls || ""}"><th scope="row" class="tot">${label}</th><td class="tot">${t.n ? t.n + " on" : ""}</td>` +
     [n2(t.A), n2(t.B), n2(t.C), n2(t.MIG, 5), "", "", n2(t.CHKG), n2(t.SSKG), n2(t.LPT), n2(t.SWT), n2(t.SWMIG, 4)].map(x => `<td class="tot">${x}</td>`).join("") + `</tr>`;
-  let h = `<thead><tr><th class="uh">Unit</th><th>Hours</th><th>Production (A) T</th><th>Condensate (B) T</th><th>Spray (C) T</th><th>Gross MIG</th><th>GOR</th><th>Brine Conc.</th><th>Chemical KG</th><th>Sod. Sulphite KG</th><th>LP Steam T</th><th>Sea Water T</th><th>S.W MIGPD</th></tr></thead><tbody>`;
+  let h = `<thead><tr><th class="uh">Unit</th><th>Hours</th><th>Production (A) T</th><th>Condensate (B) T</th><th>Spray (C) T</th><th>Gross MIG</th><th>GOR</th><th>Brine Conc.</th><th>Chemical KG</th><th>Sod. Sulphite KG</th><th>LP Steam T</th><th>Sea Water Flow Total T</th><th>Sea Water Flow MIGPD</th></tr></thead><tbody>`;
   const dcrs = S.role === "shift" ? [S.dcr] : [1, 2], station = [];
   for (const n of dcrs) {
     const cs = DCR_UNITS[n - 1].map(u => { const e = nightEntry(u); return e ? nightCalc(e.v) : null; });
