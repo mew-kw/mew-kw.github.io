@@ -1273,7 +1273,7 @@ function printCss(){
   let t = "";
   for (const sh of document.styleSheets) {
     let rs; try { rs = sh.cssRules; } catch (e) { continue; }
-    for (const r of rs) if (r.media && /print/.test(r.media.mediaText)) for (const x of r.cssRules) if (!/body>\*/.test(x.selectorText || "")) t += x.cssText + "\n";
+    for (const r of rs) if (r.media && /print/.test(r.media.mediaText)) for (const x of r.cssRules) if (!/not\(#printarea\)/.test(x.selectorText || "")) t += x.cssText + "\n";
   }
   return t;
 }
