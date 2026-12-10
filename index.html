@@ -775,13 +775,13 @@ function canEdit(unit, slot){
   const d = duty();
   return d.shift === S.shift && periodOf(slot).k === d.period && d.day === S.date && slotOpenNow(slot, d.c);
 }
-// for a shift: its own reading time that has not opened yet (shown, but locked until 30 minutes before it is due)
+// for a shift: its own reading time that has not opened yet (shown, but locked until it opens: see SLOT_OPENS)
 function slotLocked(slot){
   if (S.role !== "shift") return false;
   const d = duty();
   return d.shift === S.shift && periodOf(slot).k === d.period && !slotOpenNow(slot, d.c);
 }
-const lockedMsg = slot => "خانة " + SLOT_LABEL[slot] + " تنفتح الساعة " + minTxt(slotOpensAt(slot)) + " (قبل موعدها بنص ساعة).";
+const lockedMsg = slot => "خانة " + SLOT_LABEL[slot] + " تنفتح الساعة " + minTxt(slotOpensAt(slot)) + ".";
 
 /* ---------- time: Kuwait time from the server's clock ---------- */
 // The device's clock or its time zone may be wrong. SKEW = server time − device time. It is measured from this
@@ -845,11 +845,12 @@ function sheetDateFor(period, c){
   return ymd(base);
 }
 const todaySheet = () => { const c = clock(); return sheetDateFor(c.cur, c); };
-// A reading time opens for the shift 30 minutes before it is due (8:00 at 7:30, 12:00 at 11:30 …). The admin is not bound.
-// Counted in minutes from 7:00, the start of the sheet's day. The same rule is in firestore.rules.
-const OPEN_BEFORE = 30;
+// When each reading time opens for the shift: the first reading of a period at the start of the shift
+// (8:00 at 7:00, 16:00 at 15:00, 1:00 at 23:00), the second two hours later (12:00 at 9:00, 20:00 at 17:00, 5:00 at 1:00).
+// The admin is not bound. Counted in minutes from 7:00, the start of the sheet's day. The same rule is in firestore.rules.
+const SLOT_OPENS = {"0800":7*60, "1200":9*60, "1600":15*60, "2000":17*60, "0100":23*60, "0500":1*60};
 const dayOff = mins => (mins - STARTS.m * 60 + 1440) % 1440;
-const slotOpensAt = sl => (slotMin(sl) - OPEN_BEFORE + 1440) % 1440;
+const slotOpensAt = sl => SLOT_OPENS[sl] !== undefined ? SLOT_OPENS[sl] : (slotMin(sl) - 30 + 1440) % 1440;
 const slotOpenNow = (sl, c) => dayOff((c || clock()).mins) >= dayOff(slotOpensAt(sl));
 function defaultSlot(period, c){
   const slots = PERIODS.find(p => p.k === period).slots;
@@ -2174,7 +2175,7 @@ function applyClock(force){
   if (S.date !== date) { S.date = date; S.form.dirty = false; S.form.swtDirty = false; renderDate(); renderSegs(); subscribe(); return; }
   renderSegs();
   if (refill) { S.form.dirty = false; S.form.swtDirty = false; renderUnits(); fillForm(); }
-  else if (S.form.lock !== slotLocked(S.slot) && !busy) fillForm();   // the reading time just opened (30 minutes before it is due)
+  else if (S.form.lock !== slotLocked(S.slot) && !busy) fillForm();   // the reading time just opened (see SLOT_OPENS)
 }
 let ending = false;
 async function endShift(){
@@ -3401,7 +3402,7 @@ async function boot(){
 }
 // A new version on the site: the page reloads by itself when nothing is being typed or saved
 // (an app added to the iPhone home screen otherwise keeps the old page).
-const APP_V = "20261208d";
+const APP_V = "20261210a";
 async function checkVersion(){
   try {
     const v = (await (await fetch("version.txt?" + Date.now(), {cache: "no-store"})).text()).trim();

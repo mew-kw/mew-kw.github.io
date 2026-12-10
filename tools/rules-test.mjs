@@ -45,11 +45,11 @@ const periodAt = m => Math.floor((m % 1440) / 480);
 const dutyAt = m => ROT[periodAt(m) * 5 + ((Math.floor(m / 1440) - 20468 + 5000) % 5)];
 const dayOf = m => new Date(Math.floor(m / 1440) * 86400000 + 32400000).toISOString().slice(0, 10);
 function slotsAt(m){
-  const s = ["0800","1200","1600","2000","0100","0500"], open = [30, 270, 510, 750, 1050, 1290], p = periodAt(m), o = m % 1440;
+  const s = ["0800","1200","1600","2000","0100","0500"], open = [0, 120, 480, 600, 960, 1080], p = periodAt(m), o = m % 1440;
   return o >= open[p * 2 + 1] ? [s[p * 2], s[p * 2 + 1]] : (o >= open[p * 2] ? [s[p * 2]] : []);
 }
 
-// The tests run at a fixed time of today's night shift (03:00 Kuwait: the 1:00 reading and Night Reading are open),
+// The tests run at a fixed time of today's night shift (03:00 Kuwait: the 1:00 and 5:00 readings and Night Reading are open),
 // so every case runs whatever the clock says. REALTIME=1 uses the real clock instead.
 const mReal = shiftMin(Date.now());
 const m = process.env.REALTIME ? mReal : Math.floor(mReal / 1440) * 1440 + 1200;
