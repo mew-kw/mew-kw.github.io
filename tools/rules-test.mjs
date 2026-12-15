@@ -267,6 +267,52 @@ await t("2x get station night _0", true, () => getDoc(doc(s2, "night", date + "_
 await t("signed out: get station night _0", false, () => getDoc(doc(anon, "night", date + "_0")));
 await t("signed out: get sheet", false, () => getDoc(doc(anon, "sheets", date + "_0")));
 
+/* ---------- 3) Log Book ---------- */
+console.log("3) lb (Log Book)");
+{
+  const pk = "man"[periodAt(m)], lid = date + "_" + pk + "_1", me = "1" + D, other = pk === "m" ? "a" : "m";
+  const back = n => dayOf(m - 1440 * n);
+  const pg = (k, i, part, o = {}) => Object.assign({date, month, dcr: 1, p: pk, s: D.toUpperCase(), by: me, at: ST(), w: {k, i}}, part, o);
+  const note = (t, o = {}) => Object.assign({u: "D3A/B", h: "14:30", t, o: 1765000000000, by: me, at: ST()}, o);
+  const full = {dp: 1250.5, l1: 400, l2: 350, mk: 3000, mc: 45, sw: 9000, sa: 40, sb: 42, bd: 1500, bc: 30, so: "ND", rc: "PS", sp: 200, cd: null};
+  const w1 = (part, k, i, o) => mset(s1, "lb", lid, pg(k, i, part, o));
+  await t("shift: new page, a full distiller", true, () => w1({u: {D1A: full}}, "u", "D1A"));
+  await t("shift: one box of it", true, () => w1({u: {D1A: {dp: 1251}}}, "u", "D1A"));
+  await t("shift: second distiller", true, () => w1({u: {D4B: full}}, "u", "D4B"));
+  await t("shift: note", true, () => w1({notes: {abcdefgh01: note("D3A/B: conserved")}}, "n", "abcdefgh01"));
+  await t("shift: edit the note", true, () => w1({notes: {abcdefgh01: {t: "edited", by: me, at: ST()}}}, "n", "abcdefgh01"));
+  await t("shift: second note, Arabic, 2000 letters", true, () => w1({notes: {abcdefgh02: note("ن".repeat(2000), {u: "", h: ""})}}, "n", "abcdefgh02"));
+  await t("shift: mark a note removed", true, () => w1({notes: {abcdefgh02: {x: true, by: me, at: ST()}}}, "n", "abcdefgh02"));
+  await t("shift: common", true, () => w1({ac: {sA: "IS", sB: "IS", sC: "SB", sD: "NA", lA: 120, lB: 118, lC: null, du: "A", ip: 7.2, mu: "D6A", mq: 5}}, "c", "ac"));
+  await t("shift: charge engineer", true, () => w1({ce: "TEST NAME"}, "h", "ce"));
+  await t("shift: full distiller on a full page", true, () => w1({u: {D2B: full}}, "u", "D2B"));
+  await t("2x: own page", true, () => mset(s2, "lb", date + "_" + pk + "_2", pg("n", "abcdefgh03", {notes: {abcdefgh03: note("x", {by: "2" + D})}}, {dcr: 2, by: "2" + D})));
+  await t("take a note off the page", false, () => w1({notes: {abcdefgh01: deleteField()}}, "n", "abcdefgh01"));
+  await t("write the page without its notes", false, () => setDoc(doc(s1, "lb", lid), pg("u", "D1A", {u: {D1A: full}})));
+  await t("change a note not named in w", false, () => w1({notes: {abcdefgh01: {t: "y", by: me, at: ST()}}}, "u", "D1A"));
+  await t("note over 2000 letters", false, () => w1({notes: {abcdefgh04: note("x".repeat(2001))}}, "n", "abcdefgh04"));
+  await t("note under another name", false, () => w1({notes: {abcdefgh04: note("x", {by: "1" + X})}}, "n", "abcdefgh04"));
+  await t("note with device time", false, () => w1({notes: {abcdefgh04: note("x", {at: Timestamp.now()})}}, "n", "abcdefgh04"));
+  await t("bad hour", false, () => w1({notes: {abcdefgh04: note("x", {h: "8am"})}}, "n", "abcdefgh04"));
+  await t("number as text", false, () => w1({u: {D1B: {dp: "5"}}}, "u", "D1B"));
+  await t("unknown choice", false, () => w1({u: {D1B: {so: "ZZ"}}}, "u", "D1B"));
+  await t("DCR 2 distiller on a DCR 1 page", false, () => w1({u: {D5A: {dp: 5}}}, "u", "D5A"));
+  await t("another period's page", false, () => mset(s1, "lb", date + "_" + other + "_1", pg("u", "D1A", {u: {D1A: {dp: 1}}}, {p: other})));
+  await t("yesterday's page", false, () => mset(s1, "lb", back(1) + "_" + pk + "_1", pg("u", "D1A", {u: {D1A: {dp: 1}}}, {date: back(1), month: back(1).slice(0, 7)})));
+  await t("2x on a DCR 1 page", false, () => mset(s2, "lb", lid, pg("u", "D1A", {u: {D1A: {dp: 1}}}, {by: "2" + D})));
+  await t("off-duty account", false, () => mset(off, "lb", lid, pg("u", "D1A", {u: {D1A: {dp: 1}}}, {by: "1" + X, s: X.toUpperCase()})));
+  for (const n of [0, 1, 2, 3]) await t("shift: read " + n + " days back", true, () => getDoc(doc(s1, "lb", back(n) + "_n_1")));
+  await t("shift: read 4 days back", false, () => getDoc(doc(s1, "lb", back(4) + "_n_1")));
+  await t("shift: read a month back", false, () => getDoc(doc(s1, "lb", back(31) + "_m_1")));
+  await t("shift: read the other DCR's page", false, () => getDoc(doc(s1, "lb", date + "_m_2")));
+  await t("shift: search", false, () => getDocs(query(collection(s1, "lb"), where("date", "==", date))));
+  await t("signed out: read", false, () => getDoc(doc(anon, "lb", lid)));
+  await t("admin: search days", true, () => getDocs(query(collection(adm, "lb"), where("date", ">=", back(40)), where("date", "<=", date))));
+  await t("admin: write an old page", true, () => mset(adm, "lb", back(20) + "_m_2", pg("n", "abcdefgh05", {notes: {abcdefgh05: note("old", {by: "admin"})}}, {date: back(20), month: back(20).slice(0, 7), dcr: 2, p: "m", s: "B", by: "admin"})));
+  await t("admin: delete a page", false, () => deleteDoc(doc(adm, "lb", lid)));
+  await t("shift: delete a page", false, () => deleteDoc(doc(s1, "lb", lid)));
+}
+
 /* ---------- 2) who is in ---------- */
 console.log("2) live / liveN");
 const sid = "abcdefghijkl1234";

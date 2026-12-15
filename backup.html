@@ -29,7 +29,7 @@ button:disabled{opacity:.6}
 <script type="module">
 const SDK = "https://www.gstatic.com/firebasejs/12.0.0/";
 const CFG = window.DCR_CONFIG || {}, DOMAIN = String(CFG.accountDomain || "dcr-log.example").toLowerCase();
-const COLS = ["sheets", "stamps", "night", "sup", "config", "archive", "log"];   // live (who is signed in) is not data; archiveParts is a packed copy of the same readings
+const COLS = ["sheets", "stamps", "night", "sup", "lb", "config", "archive", "log"];   // live (who is signed in) is not data; archiveParts is a packed copy of the same readings
 const $ = id => document.getElementById(id), say = t => { $("msg").textContent = t; };
 function plain(x){
   if (x === null || typeof x !== "object") return x;

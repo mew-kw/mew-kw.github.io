@@ -348,6 +348,53 @@ form.ro .num-in{background:transparent;border-style:dashed}
 .chart .hit.on{fill:var(--accent-soft);opacity:.6}
 .ctip{position:absolute;top:0;z-index:3;pointer-events:none;padding:6px 10px;border-radius:8px;background:var(--ink);color:var(--paper);font-family:var(--font-num);font-size:.75rem;white-space:nowrap;transform:translateX(-50%)}
 .chnone{margin:0;padding:18px;text-align:center;color:var(--muted);font-size:.875rem;border:1px dashed var(--line);border-radius:8px}
+/* Log Book */
+.lbbar{display:flex;gap:12px 16px;flex-wrap:wrap;align-items:flex-end}
+.lbbar .field{flex:1 1 200px}
+.lbjump{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;text-align:start}
+.lrows{display:grid;grid-template-columns:1fr;column-gap:32px}
+.lrow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.lrow .lt{font-size:.9375rem;line-height:1.25;min-width:0}
+.lboxes{display:flex;gap:8px;align-items:flex-start}
+.lbox{display:flex;flex-direction:column;align-items:center;gap:2px;width:92px}
+.lbox .num-in{width:92px}
+.lbox .u{font-family:var(--font-num);font-size:.6875rem;color:var(--muted);white-space:nowrap}
+.lbox .prev{font-family:var(--font-num);font-size:.6875rem;line-height:1.1;min-height:1.1em;color:var(--muted)}
+.lbox output{display:grid;place-items:center;width:92px;height:44px;border:1px dashed var(--line);border-radius:8px;font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.lbox .num-in.auto{color:var(--accent);background:var(--accent-soft)}
+.lbox.far .num-in:not(.bad){border-color:var(--warn);background:var(--warn-soft);color:var(--warn);font-weight:600}
+.lrow .seg{min-width:292px}
+.acs{display:grid;grid-template-columns:1fr 1fr;gap:10px 24px}
+.acrow{display:grid;grid-template-columns:28px minmax(0,1fr) 92px;align-items:center;gap:8px}
+.acrow b{font-family:var(--font-num);font-size:1.0625rem}
+.acrow .num-in{width:92px}
+.lbmore{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 16px}
+.lbmore .num-in{width:100%}
+.lbt .c1{text-align:left;font-family:var(--font-ui);min-width:190px;white-space:normal}
+.lbt td:not(.c1){min-width:50px} .lbt td[colspan="2"]{min-width:100px}
+.lbt .au{color:var(--accent)} .lbt .us{border-left:2px solid var(--ink)} .lbt td.l{text-align:left}
+.lnotes{display:flex;flex-direction:column;gap:10px}
+.lnote{display:grid;grid-template-columns:104px 84px minmax(0,1fr) auto;gap:8px;align-items:start}
+.lnote .txt{font-family:var(--font-num);text-align:center;padding:0 6px}
+.lnote textarea{width:100%;min-height:44px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:inherit;font:inherit;line-height:1.5;resize:vertical;overflow:hidden}
+.lnote textarea:focus{background:var(--surface);border-color:var(--accent)}
+.lnhead{display:grid;grid-template-columns:104px 84px minmax(0,1fr);gap:8px;font-size:.75rem;color:var(--muted);font-family:var(--font-num)}
+.lshift{border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+.lshift summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;cursor:pointer;font-weight:600}
+.lshift summary .d{font-family:var(--font-num);font-size:.875rem} .lshift summary .hint{font-weight:400}
+.lshift .ls{padding:0 12px 10px}
+.lread{margin:0;padding:0;list-style:none}
+.lread li{display:flex;gap:8px 10px;align-items:baseline;padding:8px 0;border-top:1px solid var(--line)}
+.lread .nt{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.lread .nk{font-family:var(--font-num);font-size:.8125rem;font-weight:600;color:var(--accent);white-space:nowrap}
+.lread .by{font-size:.75rem;color:var(--muted);white-space:nowrap}
+.lread li.gone .nt{text-decoration:line-through;color:var(--muted)}
+@media (min-width:980px){ .lrows{grid-template-columns:1fr 1fr} }
+@media (max-width:760px){
+  .lrow{grid-template-columns:1fr} .lrow .seg{min-width:0} .acs{grid-template-columns:1fr} .lbmore{grid-template-columns:1fr 1fr}
+  .lnote{grid-template-columns:1fr 84px auto} .lnote textarea{grid-column:1/-1;grid-row:2} .lnhead{display:none}
+  .lread li{flex-wrap:wrap} .lread .nt{flex:1 1 100%}
+}
 /* printed DCR Operator Log sheet */
 #printarea{display:none}
 @media print{
@@ -453,6 +500,7 @@ form.ro .num-in{background:transparent;border-style:dashed}
       <div class="tabs" role="tablist" aria-label="الشاشات">
         <button type="button" role="tab" id="tab-entry" aria-controls="view-entry" aria-selected="true">تسجيل</button>
         <button type="button" role="tab" id="tab-night" aria-controls="view-night" aria-selected="false" dir="ltr">Night Reading</button>
+        <button type="button" role="tab" id="tab-lb" aria-controls="view-lb" aria-selected="false" dir="ltr">Log Book</button>
         <button type="button" role="tab" id="tab-review" aria-controls="view-review" aria-selected="false">الداشبورد</button>
         <button type="button" role="tab" id="tab-sup" aria-controls="view-sup" aria-selected="false" hidden>قراءات المشرف</button>
         <button type="button" role="tab" id="tab-arch" aria-controls="view-arch" aria-selected="false" hidden>الأرشيف</button>
@@ -541,6 +589,64 @@ form.ro .num-in{background:transparent;border-style:dashed}
           <button type="button" class="ghost" id="n-xmonth" hidden>Excel النايت للشهر كله</button>
           <span class="fmsg" id="n-xmsg" role="status"></span>
         </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-lb" role="tabpanel" aria-labelledby="tab-lb" hidden>
+      <div class="card">
+        <div class="cardhead"><h2 dir="ltr">Log Book</h2><span class="count" id="lb-who"></span></div>
+        <p class="nstate" id="lb-state"></p>
+        <div class="lbbar">
+          <div class="field" id="f-lbdcr"><span class="lab" id="lab-lbdcr">القسم</span><div class="seg num" id="seg-lbdcr" dir="ltr" role="group" aria-labelledby="lab-lbdcr"></div></div>
+          <div class="field"><span class="lab" id="lab-lbp">الفترة</span><div class="seg num" id="seg-lbp" dir="ltr" role="group" aria-labelledby="lab-lbp"></div></div>
+          <div class="field"><label class="lab" for="lb-ce" dir="ltr" style="text-align:right">Charge Eng.</label><input class="txt" id="lb-ce" type="text" maxlength="60" dir="auto" autocomplete="off" list="lb-names"><datalist id="lb-names"></datalist></div>
+        </div>
+        <button type="button" class="ghost lbjump" id="lb-jump" hidden></button>
+      </div>
+
+      <div class="card" id="lb-form">
+        <div class="cardhead"><h2>القراءات · <span id="lb-unit" dir="ltr" style="font-family:var(--font-num)">D1A</span></h2><span class="count" id="lb-count" dir="ltr"></span></div>
+        <div class="dcrs" id="lb-units" dir="ltr" style="grid-template-columns:1fr"></div>
+        <p class="hint">الرقم الملون انتقل لحاله من آخر قراءة مسجلة بهالفترة، وتقدر تعدله. الرقم الرمادي تحت الخانة هو الشفت اللي قبله.</p>
+        <div class="lrows" id="lb-rows" dir="ltr"></div>
+        <div class="actions">
+          <button type="button" class="primary" id="lb-next">المقطرة التالية</button>
+          <p class="fmsg note" id="lb-msg" role="status">الحفظ تلقائي</p>
+        </div>
+      </div>
+
+      <div class="card" id="lb-common">
+        <div class="cardhead"><h2 dir="ltr">Common</h2><span class="count" dir="ltr">Air Compressor</span></div>
+        <div class="acs" id="lb-acs" dir="ltr"></div>
+        <div class="lbmore" dir="ltr">
+          <div class="field"><span class="lab" id="lab-lbdu">Duty Selector</span><div class="seg num" id="seg-lbdu" role="group" aria-labelledby="lab-lbdu"></div></div>
+          <div class="field"><label class="lab" for="lc-ip">Instrument Air Pressure (BarA)</label><input class="num-in" id="lc-ip" data-lc="ip" type="text" inputmode="decimal" autocomplete="off"></div>
+          <div class="field"><label class="lab" for="lc-mu">Dist. For Station Make Up</label><select class="txt" id="lc-mu" data-lc="mu"></select></div>
+          <div class="field"><label class="lab" for="lc-mq">Make Up Conductivity (µs/cm)</label><input class="num-in" id="lc-mq" data-lc="mq" type="text" inputmode="decimal" autocomplete="off"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="cardhead"><h2>ورقة الشفت كاملة</h2><span class="count" id="lb-tname" dir="ltr"></span></div>
+        <div class="scroller"><table class="lbt" id="lb-table"></table></div>
+        <div class="exports"><button type="button" class="ghost" id="lb-print">طباعة اللوق بوك</button></div>
+      </div>
+
+      <div class="card" id="lb-notes">
+        <div class="cardhead"><h2>النوت</h2><p class="hint" id="lb-nhint"></p></div>
+        <div class="lnhead" id="lb-nhead" dir="ltr"><span>UNIT</span><span>HRS</span><span>NOTE</span></div>
+        <div class="lnotes" id="lb-nlist" dir="ltr"></div>
+        <datalist id="lb-nunits"></datalist>
+        <div class="exports" id="lb-nacts">
+          <button type="button" class="primary" id="lb-add">نوت جديدة</button>
+          <button type="button" class="ghost" id="lb-copyall">كمّل نوت الشفت اللي قبله</button>
+          <span class="fmsg note" id="lb-nmsg" role="status"></span>
+        </div>
+      </div>
+
+      <div class="card" id="lb-prev">
+        <div class="cardhead"><h2>نوت الشفتات اللي قبل</h2><p class="hint" id="lb-phint"></p></div>
+        <div class="lnotes" id="lb-feed"></div>
       </div>
     </section>
 
@@ -747,7 +853,7 @@ const S = {
   view:"entry", date:"", shift:null, slot:"0800", unit:"D1A", group:0, role:null, dcr:1, acc:"A", accDcr:1, loginMsg:"", fatal:"", ended:false,
   cfg:{exported:"", nightFrom:null, nightTo:null, lastBackup:null}, monthly:"", pw:{acc:"A", dcr:1},
   night:{docs:{}, loaded:false, unit:"D1A", dirty:false, swiDirty:false, saving:false, rev:0, key:"", filledFor:""},
-  sup:{docs:{}, dcr:1}, prevDay:{date:"", docs:{}}, nightY:{date:"", docs:{}},
+  sup:{docs:{}, dcr:1}, lb:{docs:{}, key:"", loaded:false, failed:false, p:"m", dcr:1, unit:"D1A", fresh:[], saving:false}, prevDay:{date:"", docs:{}}, nightY:{date:"", docs:{}},
   arch:{year:0, meta:{}, loaded:false, open:"", data:null, src:"", live:null, busy:false},
   log:{mode:"date", rows:[], busy:false},
   ctx:{cur:"", period:"", date:""},
@@ -997,6 +1103,7 @@ async function loadPrevDay(date){
     S.prevDay = {date: prev, docs};
     if (S.slot === "0800") renderPrev();
     if (S.view === "night") renderNight();
+    if (S.view === "lb") renderLb();
   } catch (e) {}
 }
 function renderMeta(){
@@ -1679,6 +1786,7 @@ function fatal(t){ S.fatal = t; $("loading").hidden = true; renderNotice(); }
 /* ---------- data ---------- */
 let unsub = null, unsubCfg = null, unsubSt = null, unsubN = null, unsubSup = null, staleT = 0;
 function stopData(){
+  stopLb(); for (const k in LP) delete LP[k]; lbOpen = {};
   for (const u of [unsub, unsubCfg, unsubSt, unsubN, unsubSup]) { if (u) { try { u(); } catch (e) {} } }
   unsub = null; unsubCfg = null; unsubSt = null; unsubN = null; unsubSup = null; clearTimeout(staleT); staleT = 0;
   S.night.docs = {}; S.night.loaded = false; S.night.dirty = false; S.night.swiDirty = false; S.sup.docs = {};
@@ -1728,6 +1836,7 @@ function subscribe(){
   if (unsub) { try { unsub(); } catch (e) {} unsub = null; }
   S.docs = {}; S.loaded = false; S.failed = "";
   subscribeStamps(); subscribeNight(); subscribeSup();
+  if (S.view === "lb") subscribeLb(); else stopLb();
   onData();
   if (!db || !S.role || !S.date) return;
   const date = S.date;
@@ -1761,6 +1870,7 @@ function onData(){
   if (!S.form.dirty && !S.form.swtDirty && !S.form.saving && !(editing && same)) fillForm(); else { renderPrev(); renderMeta(); }
   if (S.view === "review") renderReview();
   if (S.view === "night") renderNight();
+  if (S.view === "lb") renderLb();
   renderConn(); renderNotice(); renderMissing();
 }
 // A write that the server has not confirmed after 8 s is waiting for the network: it is kept on
@@ -1777,7 +1887,7 @@ function lateFail(err, what){
   const why = c === "permission-denied"
     ? (S.role === "shift" ? " قاعدة البيانات رفضتها: وقت دوام شفتك أو وقت هالقراءة خلص، أو فيها خانة مو صحيحة." : " قاعدة البيانات رفضتها: فيها خانة مو صحيحة.")
     : " ما وصلت لقاعدة البيانات. تأكد من النت وجرّب مرة ثانية.";
-  const kept = c === "permission-denied" && /قراء|Night/.test(what || "") && !/^مسح/.test(what) ? " الأرقام محفوظة على الجهاز بزر \"ما انرفعت\"." : "";
+  const kept = c === "permission-denied" && /قراء|Night|Log Book/.test(what || "") && !/^مسح/.test(what) ? " الأرقام محفوظة على الجهاز بزر \"ما انرفعت\"." : "";
   S.rejected = {what, t: head + why + kept}; renderNotice(); toast(head + why);
   clearTimeout(lateFail.t); lateFail.t = setTimeout(() => { S.rejected = null; renderNotice(); }, 120000);
 }
@@ -1859,7 +1969,7 @@ function safeSet(col, id, data, key){
 function safeDrop(key, sk){ sk = sk || safeKey(); const all = safeLoad(sk); if (all[key]) { delete all[key]; safeStore(all, sk); } }
 // Copies made before only changed boxes were sent hold the whole form: their empty boxes are not sent again.
 function dropEmpty(col, data){
-  if (col === "sup" || !isObj(data) || !isObj(data.u)) return data;
+  if (col === "sup" || col === "lb" || !isObj(data) || !isObj(data.u)) return data;
   const o = Object.assign({}, data), u = {};
   const clean = e => { if (!isObj(e)) return null; const v = {}; for (const k in (isObj(e.v) ? e.v : {})) if (isNum(e.v[k])) v[k] = e.v[k]; return Object.keys(v).length ? Object.assign({}, e, {v}) : null; };
   for (const unit in data.u) {
@@ -1872,7 +1982,7 @@ function dropEmpty(col, data){
 // A copy is older than what is on the server now when the server's entry changed after the copy was made:
 // those boxes are not written over; the device's numbers go to "قراءات ما انرفعت" instead.
 async function notNewer(it, data){
-  if (!isObj(data.u) || it.col === "sup") return {data, skipped:null};
+  if (!isObj(data.u) || it.col === "sup" || it.col === "lb") return {data, skipped:null};
   let cur = null;
   try { const snap = await Promise.race([FB.getDoc(FB.doc(db, it.col, it.id)), sleep(5000).then(() => null)]); cur = snap && snap.exists() ? snap.data() : null; } catch (e) {}
   const cu = cur && isObj(cur.u) ? cur.u : null; if (!cu) return {data, skipped:null};
@@ -1917,7 +2027,7 @@ async function safeReplay(){
     const r = await notNewer(it, it.p ? it.data : dropEmpty(it.col, it.data));
     if (r.skipped) keepPut(sk, k, Object.assign({}, it, {data: dropEmpty(it.col, r.skipped), p:1}), "newer");
     const send = withW(it.col, noFirst(r.data));
-    if (!isObj(send.u) && !("swt" in send) && !("swi" in send) && it.col !== "sup") { safeDrop(k, sk); continue; }
+    if (!isObj(send.u) && !("swt" in send) && !("swi" in send) && it.col !== "sup" && it.col !== "lb") { safeDrop(k, sk); continue; }
     try {
       const how = await commit(sendSplit(it.col, it.id, send), "قراءة محفوظة على الجهاز (" + String(it.data.date || "") + ")");
       if (how === "ok") { ok++; safeDrop(k, sk); }
@@ -1949,6 +2059,7 @@ function keptRows(){
     for (const id in all) {
       const it = all[id], d = it && it.data; if (!isObj(d)) continue;
       const why = kept ? (it.why || "refused") : "waiting", base = {acc, date: String(d.date || ""), t: it.t || 0, why, col: it.col};
+      if (it.col === "lb") { rows.push(...lbKept(d).map(x => Object.assign({}, base, {type:"Log Book " + String(d.p || "").toUpperCase(), slot:"", s:d.s || ""}, x))); continue; }
       const u = isObj(d.u) ? d.u : {};
       for (const unit in u) {
         if (it.col === "sheets") { for (const sl in (isObj(u[unit]) ? u[unit] : {})) { const e = u[unit][sl]; if (isObj(e)) rows.push(Object.assign({}, base, {type:"Reading", slot:sl, unit, s:e.s || "", v: isObj(e.v) ? e.v : {}})); } }
@@ -1969,9 +2080,11 @@ function keptName(r, k){
   if (k === "swi") return "S.W Inlet Temp (00:00)";
   if (r.col === "night") { const f = NIGHT_FIELDS.find(x => x[0] === k); return f ? f[1] : k; }
   if (r.col === "sup") return k;
+  if (r.col === "lb") return LB_NAME[k] || k;
   const it = ITEMS.find(x => String(x[0]) === String(k)); return it ? it[0] + " " + it[1] + " " + codeOf(it[0]) : k;
 }
-const keptVals = r => Object.keys(r.v).map(k => keptName(r, k) + ": " + (isNum(r.v[k]) ? fmt(r.v[k]) : "(فاضي)"));
+const keptV = (x, none) => isNum(x) ? fmt(x) : (typeof x === "string" && x ? x : none);
+const keptVals = r => Object.keys(r.v).map(k => keptName(r, k) + ": " + keptV(r.v[k], "(فاضي)"));
 const stampTxt = t => { if (!t) return ""; const d = kw(t); return ymd(d) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
 function renderKeptBtn(){
   const b = $("kept-open"); if (!b) return;
@@ -2008,7 +2121,7 @@ function onKeptFile(){
   const q = x => { const t = String(x === null || x === undefined ? "" : x); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
   const head = ["Date", "Time", "Unit", "Shift", "Account", "Type", "Saved on device", "Why"].concat(keys);
   const lines = [head.map(q).join(",")].concat(rows.map(r => {
-    const byName = {}; for (const k of Object.keys(r.v)) byName[keptName(r, k)] = isNum(r.v[k]) ? fmt(r.v[k]) : "(empty)";
+    const byName = {}; for (const k of Object.keys(r.v)) byName[keptName(r, k)] = keptV(r.v[k], "(empty)");
     return [r.date ? dmy(r.date) : "", keptTime(r), r.unit, r.s, keptAcc(r), r.type, stampTxt(r.t), WHY[r.why] || r.why].concat(keys.map(k => byName[k] || "")).map(q).join(",");
   }));
   download("Reading-not-uploaded-" + ymd(kw()) + ".csv", "﻿" + lines.join("\r\n"), t => { $("kept-msg").textContent = t; $("kept-msg").classList.add("good"); }, "text/csv;charset=utf-8");
@@ -2146,7 +2259,8 @@ function autoShift(){ if (S.role === "admin" && S.date && SLOTS.includes(S.slot)
 async function pickDate(d, force){
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { renderDate(); return; }
   if (d === S.date) return;
-  if (!force && (!(await leave()) || !(await nightLeave()))) { renderDate(); return; }
+  if (S.view === "lb" && S.role === "shift" && !lbMaySee(d)) { toast(d > lbToday() ? "هالتاريخ ما بدا للحين." : "الشفت يشوف اللوق بوك لين " + LB_DAYS + " أيام قبل بس."); renderDate(); return; }
+  if (!force && (!(await leave()) || !(await nightLeave()) || !(await lbLeave()))) { renderDate(); return; }
   S.date = d; S.form.dirty = false; S.form.swtDirty = false; stat(AUTO_NOTE, "note");
   autoShift(); renderDate(); renderSegs(); subscribe();
   if (S.view === "review") { loadWeek(); loadCharts(); }
@@ -2160,7 +2274,7 @@ function applyClock(force){
   if (d.shift !== S.shift) { endShift(); return; }
   const period = d.period, date = d.day;
   const moved = period !== S.ctx.period || date !== S.ctx.date;
-  const busy = S.form.dirty || S.form.swtDirty || S.form.saving || S.night.dirty || S.night.swiDirty || S.night.saving;
+  const busy = S.form.dirty || S.form.swtDirty || S.form.saving || S.night.dirty || S.night.swiDirty || S.night.saving || lbBusy();
   if (moved && busy && !force) return;                    // let them finish what they are typing
   S.ctx = {cur:c.cur, period, date};
   if (S.view === "night") {
@@ -2168,6 +2282,7 @@ function applyClock(force){
     else renderNight();
     return;
   }
+  if (S.view === "lb") { renderLb(); return; }
   if (S.view !== "entry") { if (moved) renderReview(); return; }
   const slots = PERIODS.find(p => p.k === period).slots;
   let refill = moved;
@@ -2187,17 +2302,20 @@ async function endShift(){
     await signOutNow("خلص وقت دوام شفت " + S.shift + ". " + offDuty(S.shift, duty()).split(". ")[1]);
   } finally { ending = false; }
 }
-const VIEWS = ["entry", "night", "review", "sup", "arch", "log"];
+const VIEWS = ["entry", "night", "lb", "review", "sup", "arch", "log"];
 async function setView(v){
   if ((v === "sup" || v === "arch" || v === "log") && S.role !== "admin") v = "review";
   if (v !== S.view && S.view === "night" && !(await nightLeave())) return;
   if (v !== S.view && S.view === "entry" && !(await leave())) return;
+  if (v !== S.view && S.view === "lb" && !(await lbLeave())) return;
+  if (S.view !== v && S.view === "lb") stopLb();
   S.view = v;
   for (const k of VIEWS) { $("view-" + k).hidden = v !== k; $("tab-" + k).setAttribute("aria-selected", v === k); }
   const fixed = S.role === "shift" && (v === "entry" || v === "night");
   $("datebox").hidden = fixed || v === "arch"; $("ctxline").hidden = !fixed;
   if (v === "review") { renderReview(); loadWeek(); loadCharts(true); }
   else if (v === "night") { if (S.role === "shift") applyClock(true); renderNight(true); }
+  else if (v === "lb") openLb();
   else if (v === "sup") renderSup(true);
   else if (v === "arch") { const y = Number(todaySheet().slice(0, 4)); if (!S.arch.year) S.arch.year = y; if (!S.arch.loaded) loadArchive(); renderArchive(); }
   else if (v === "log") { renderLog(); loadLog(); }
@@ -2505,6 +2623,435 @@ function wireNight(){
   on("n-winsave", "click", onNightWin);
 }
 
+/* ---------- Log Book: one page per shift and DCR, readings on top and notes below ---------- */
+// lb/<date>_<period>_<dcr> = {date, month, dcr, p: m|a|n, s: shift letter, ce: charge engineer,
+//   u:{D1A:{dp, l1, l2, mk, mc, sw, sa, sb, bd, bc, so, rc, sp, cd}}, ac:{sA … lD, du, ip, mu, mq},
+//   notes:{<id>:{u: unit, h: hours, t: text, o: order, by, at, x: removed}}, by, at, w:{k, i}}
+// Nothing here is ever deleted (firestore.rules): a removed note is only marked, and the admin still sees it.
+// A shift writes its own page while it is on duty, and reads its DCR's pages up to three days back; the admin reads all.
+// Every write changes one part, named in w: k = u (a distiller), n (a note), c (common), h (charge engineer).
+const LB_DAYS = 3;
+const LB_ROWS = [
+  {t:"Distillate production", f:[["dp","T/Hr"],["mg","MIGPD"]]},
+  {t:"1st Stage / Last stage levels", f:[["l1","1st · mm"],["l2","Last · mm"]]},
+  {t:"Make Up Flow / Make Up C.V", f:[["mk","T/Hr"],["mc","C.V %"]]},
+  {t:"Sea Water Flow / Sea water C.V A/B", f:[["sw","T/Hr"],["sa","A %"],["sb","B %"]]},
+  {t:"Brine Blow Down Flow / BBD C.V", f:[["bd","T/Hr"],["bc","C.V %"]]},
+  {t:"S.W makeup strainer C/O", c:"so", o:[["ND","Not Done"],["AB","A → B"],["BA","B → A"]]},
+  {t:"Return Condensate", c:"rc", o:[["PS","To Power station"],["DU","To Dump"]]},
+  {t:"Distiller Dump Control valve", f:[["sp","Set Point"],["cd","µs/cm"]]}
+];
+const LB_NUM = ["dp","l1","l2","mk","mc","sw","sa","sb","bd","bc","sp","cd"];
+const LB_AUTO = {dp:1, mk:5, sw:4, bd:6, cd:2};                 // taken from the readings: box → item number
+const LB_TXT = {ND:"Not Done", AB:"From A to B", BA:"From B to A", PS:"To Power station", DU:"To Dump", IS:"I/S", SB:"S/B", NA:"N/A"};
+const LB_AC = ["A","B","C","D"], LB_P = {m:"Morning", a:"Afternoon", n:"Night"};
+const LB_NAME = {dp:"Distillate production", l1:"1st Stage level", l2:"Last stage level", mk:"Make Up Flow", mc:"Make Up C.V %", sw:"Sea Water Flow", sa:"Sea water C.V A %", sb:"Sea water C.V B %",
+  bd:"Brine Blow Down Flow", bc:"BBD C.V %", so:"Strainer C/O", rc:"Return Condensate", sp:"Dump Set Point", cd:"Conductivity", ce:"Charge Eng.", t:"Note", h:"Hrs", u:"Unit",
+  du:"Duty Selector", ip:"Instrument Air Pressure", mu:"Dist. For Station Make Up", mq:"Make Up Conductivity"};
+for (const a of LB_AC) { LB_NAME["s" + a] = "Air Compressor " + a; LB_NAME["l" + a] = "Load (AMP) " + a; }
+const lbMig = v => isNum(v) ? v * 220 * 24 / 1e6 : null;         // as in the Word sheet: 220 × 24 × T/Hr ÷ 1,000,000
+const lbId = (date, p, dcr) => date + "_" + p + "_" + dcr;
+const lbToday = () => duty().day;
+const lbMaySee = d => S.role === "admin" || (d <= lbToday() && d >= addDays(lbToday(), -LB_DAYS));
+const lbPrevOf = (date, p) => p === "m" ? [addDays(date, -1), "n"] : [date, p === "a" ? "m" : "a"];
+let unsubLb = null, lbT = 0, lbSaving = null;
+const LP = {}, LBAD = new Set();                                  // LP: changes not sent yet, by page and part; LBAD: boxes that are not numbers
+const lbDirty = () => Object.keys(LP).length > 0;
+const lbBusy = () => lbDirty() || LBAD.size > 0 || S.lb.saving;
+function canEditLb(){
+  if (S.role === "admin") return true;
+  if (S.role !== "shift") return false;
+  const d = duty();
+  return d.shift === S.shift && d.day === S.date && d.period === S.lb.p && S.lb.dcr === S.dcr;
+}
+function stopLb(){ if (unsubLb) { try { unsubLb(); } catch (e) {} unsubLb = null; } S.lb.docs = {}; S.lb.key = ""; S.lb.loaded = false; S.lb.failed = false; S.lb.fresh = []; LBAD.clear(); }
+// The day shown and the three before it. A shift asks for its pages by name (it may not search), the admin for the days.
+function subscribeLb(){
+  stopLb();
+  if (!db || !S.role || !S.date) return;
+  const date = S.date, key = S.lb.key = date + "|" + S.role;
+  const draw = () => { if (S.view === "lb") renderLb(); };
+  const bad = () => { if (S.lb.key !== key) return; S.lb.loaded = true; S.lb.failed = true; if (S.view === "lb") renderLb(); };
+  if (S.role === "admin") {
+    unsubLb = FB.onSnapshot(FB.query(FB.collection(db, "lb"), FB.where("date", ">=", addDays(date, -LB_DAYS)), FB.where("date", "<=", date)), snap => {
+      if (S.lb.key !== key) return;
+      S.lb.docs = {}; snap.forEach(d => { S.lb.docs[d.id] = d.data({serverTimestamps:"estimate"}); }); S.lb.loaded = true; draw();
+    }, bad);
+    return;
+  }
+  const offs = [], wait = new Set();
+  for (let i = 0; i <= LB_DAYS; i++) {
+    const day = addDays(date, -i); if (!lbMaySee(day)) continue;
+    for (const p of ORDER) {
+      if (day === lbToday() && ORDER.indexOf(p) > ORDER.indexOf(duty().period)) continue;      // not started yet
+      const id = lbId(day, p, S.dcr);
+      wait.add(id);
+      offs.push(FB.onSnapshot(FB.doc(db, "lb", id), snap => {
+        if (S.lb.key !== key) return;
+        if (snap.exists()) S.lb.docs[id] = snap.data({serverTimestamps:"estimate"}); else delete S.lb.docs[id];
+        wait.delete(id); if (!wait.size) S.lb.loaded = true; draw();
+      }, bad));
+    }
+  }
+  unsubLb = () => offs.forEach(u => { try { u(); } catch (e) {} });
+}
+function openLb(){
+  const d = duty();
+  if (S.role === "shift") { S.lb.dcr = S.dcr; S.lb.p = d.period; }
+  else S.lb.p = (periodOf(S.slot) || {k:d.period}).k;
+  if (!DCR_UNITS[S.lb.dcr - 1].includes(S.lb.unit)) S.lb.unit = DCR_UNITS[S.lb.dcr - 1][0];
+  if (S.role === "shift" && S.date !== d.day) { S.date = d.day; S.form.dirty = false; S.form.swtDirty = false; renderDate(); subscribe(); }
+  else if (!unsubLb) subscribeLb();
+  lbSay(AUTO_NOTE, "note"); renderLb(true);
+}
+
+/* what a page holds: the stored values, with what is typed and not sent yet on top */
+function lbPage(date, p, dcr){
+  const id = lbId(date, p, dcr), d = S.lb.docs[id], o = {u:{}, ac:{}, notes:{}, ce:"", s:"", has:!!d};
+  if (isObj(d)) {
+    o.s = SHIFTS.includes(d.s) ? d.s : ""; o.ce = typeof d.ce === "string" ? d.ce : "";
+    if (isObj(d.u)) for (const k in d.u) if (isObj(d.u[k])) o.u[k] = Object.assign({}, d.u[k]);
+    if (isObj(d.ac)) o.ac = Object.assign({}, d.ac);
+    if (isObj(d.notes)) for (const k in d.notes) if (isObj(d.notes[k])) o.notes[k] = Object.assign({}, d.notes[k]);
+  }
+  for (const k in LP) { const x = LP[k]; if (x.id !== id) continue;
+    if (x.k === "h") o.ce = x.v.ce;
+    else if (x.k === "c") Object.assign(o.ac, x.v);
+    else { const m = x.k === "u" ? o.u : o.notes; m[x.i] = Object.assign({}, m[x.i], x.v); } }
+  return o;
+}
+// the last number of this item written in the period (12:00 before 8:00)
+function lbAuto(date, p, unit, k){
+  const docs = date === S.date ? S.docs : (S.prevDay.date === date ? S.prevDay.docs : null); if (!docs || !LB_AUTO[k]) return null;
+  for (const sl of PERIODS.find(x => x.k === p).slots.slice().reverse()) { const e = entryIn(docs, unit, sl); if (e && isNum(e.v[LB_AUTO[k]])) return e.v[LB_AUTO[k]]; }
+  return null;
+}
+function lbSetPoint(date, p, unit){
+  let d = date, q = p;
+  for (let i = 0; i < LB_DAYS * 3; i++) { [d, q] = lbPrevOf(d, q); const e = lbPage(d, q, dcrOf(unit)).u[unit]; if (e && isNum(e.sp)) return e.sp; }
+  return groupOf(unit) === 0 ? 200 : groupOf(unit) === 1 ? 100 : null;      // as on the paper sheet (DCR 1); DCR 2 follows its last page
+}
+// {v, auto:Set, any}: a box typed here wins, an untouched one takes the reading; the three choices have their usual value
+function lbUnit(date, p, unit, page){
+  const e = (page || lbPage(date, p, dcrOf(unit))).u[unit] || null, v = {}, auto = new Set();
+  for (const k of LB_NUM) {
+    if (e && k in e) v[k] = isNum(e[k]) ? e[k] : null;
+    else { v[k] = lbAuto(date, p, unit, k); if (v[k] !== null) auto.add(k); }
+  }
+  const any = !!e || auto.size > 0;
+  if (!(e && "sp" in e)) v.sp = lbSetPoint(date, p, unit);
+  v.so = e && LB_TXT[e.so] ? e.so : "ND"; v.rc = e && LB_TXT[e.rc] ? e.rc : "PS"; v.mg = lbMig(v.dp);
+  return {v, auto, any, stored: !!e};
+}
+const lbNotes = (page, all) => Object.keys(page.notes).map(id => Object.assign({id}, page.notes[id]))
+  .filter(n => typeof n.t === "string" && (n.t.trim() || S.lb.fresh.includes(n.id)) && (all || !n.x)).sort((a, b) => (a.o || 0) - (b.o || 0) || (a.id < b.id ? -1 : 1));
+const lbShift = (date, p, page) => (page && page.s) || rotaShift(date, p);
+
+/* ---------- drawing ---------- */
+function lbSay(t, kind, id){ const el = $(id || "lb-msg"); el.textContent = t || ""; el.classList.toggle("good", kind === "good"); el.classList.toggle("note", kind === "note"); }
+function buildLb(){
+  const box = (k, u) => k === "mg" ? `<div class="lbox"><output id="lv-mg"></output><span class="u">${u}</span></div>`
+    : `<div class="lbox" id="lx-${k}"><input class="num-in" id="lv-${k}" data-lk="${k}" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next" aria-label="${esc(LB_NAME[k])}"><span class="u">${u}</span><span class="prev" id="lp-${k}"></span></div>`;
+  $("lb-rows").innerHTML = LB_ROWS.map(r => `<div class="lrow"><span class="lt">${esc(r.t)}</span>` +
+    (r.c ? `<div class="seg sm" id="seg-lb${r.c}" role="group" aria-label="${esc(r.t)}"></div>` : `<div class="lboxes">${r.f.map(f => box(f[0], f[1])).join("")}</div>`) + `</div>`).join("");
+  $("lb-acs").innerHTML = LB_AC.map(a => `<div class="acrow"><b>${a}</b><div class="seg sm num" id="seg-ac${a}" role="group" aria-label="Air Compressor ${a}"></div>` +
+    `<input class="num-in" id="lc-l${a}" data-lc="l${a}" type="text" inputmode="decimal" autocomplete="off" placeholder="AMP" aria-label="Load (AMP) ${a}"></div>`).join("");
+  $("lc-mu").innerHTML = `<option value="">—</option>` + UNITS.map(u => `<option>${u}</option>`).join("");
+}
+function renderLb(force){
+  if (S.view !== "lb" || !S.date) return;
+  const L2 = S.lb, admin = S.role === "admin", edit = canEditLb(), page = lbPage(S.date, L2.p, L2.dcr), units = DCR_UNITS[L2.dcr - 1], sh = lbShift(S.date, L2.p, page), d = duty();
+  const act = document.activeElement;
+  $("f-lbdcr").hidden = !admin;
+  if (admin) seg("seg-lbdcr", [{k:1, t:"DCR 1"}, {k:2, t:"DCR 2"}], L2.dcr, "lbdcr");
+  seg("seg-lbp", PERIODS.map(p => ({k:p.k, t:p.ar + " " + rotaShift(S.date, p.k)})), L2.p, "lbp");
+  $("lb-who").innerHTML = `<span class="chip" style="--h:${HUE[sh]}">${sh}</span> <span dir="ltr">${L2.p.toUpperCase()} · ${dmy(S.date)} · DCR ${L2.dcr}</span>`;
+  const st = $("lb-state"), later = S.date > d.day || (S.date === d.day && ORDER.indexOf(L2.p) > ORDER.indexOf(d.period));
+  st.dataset.open = admin ? "" : (edit ? "1" : "0");
+  st.textContent = L2.failed ? "ما قدرنا نجيب اللوق بوك. حدّث الصفحة وجرّب مرة ثانية."
+    : admin ? "المشرف يشوف كل التواريخ ويقدر يعدل أي وقت. الشفت يشوف آخر " + LB_DAYS + " أيام بس."
+    : edit ? "صفحة شفتك الحين. كل اللي تكتبه ينحفظ لحاله، والشفت اللي بعدك يشوفه." : later ? "هالفترة ما بدت للحين." : "للعرض بس. الكتابة بصفحة شفتك وقت دوامك.";
+  const ce = $("lb-ce"); if (ce !== act || force) setBox(ce, page.ce, !edit); ce.readOnly = !edit;
+  const names = new Set(); for (const id in L2.docs) { const c = L2.docs[id].ce; if (typeof c === "string" && c.trim()) names.add(c.trim()); }
+  const opts = [...names].map(n => `<option value="${esc(n)}"></option>`).join(""); if ($("lb-names").innerHTML !== opts) $("lb-names").innerHTML = opts;
+  $("lb-form").hidden = $("lb-common").hidden = !edit;
+  if (edit) { renderLbForm(page, units, act, force); renderLbCommon(page, act, force); }
+  renderLbTable(page, units); renderLbNotes(page, edit, act, force); renderLbFeed(edit);
+}
+function renderLbForm(page, units, act, force){
+  const L2 = S.lb, unit = L2.unit, e = lbUnit(S.date, L2.p, unit, page), [pd, pp] = lbPrevOf(S.date, L2.p), pv = lbUnit(pd, pp, unit);
+  let done = 0;
+  $("lb-units").innerHTML = [0, 1].map(k => `<div class="ugrid">` + units.slice(k * 4, k * 4 + 4).map(u => {
+    const x = lbUnit(S.date, L2.p, u, page); if (x.any) done++;
+    return `<button type="button" class="unit${x.any ? " done" : ""}${u === unit ? " sel" : ""}" data-lbu="${u}" aria-pressed="${u === unit}"><span class="uname">${u}</span><span class="ustate">${x.any ? "✓" : ""}</span></button>`;
+  }).join("") + `</div>`).join("");
+  $("lb-count").textContent = done + "/" + units.length; $("lb-unit").textContent = unit;
+  for (const k of LB_NUM) {
+    const el = $("lv-" + k), typing = el === act && !force;
+    if (!typing && !LBAD.has("u|" + k)) setBox(el, fmt(e.v[k]));
+    el.classList.toggle("auto", e.auto.has(k)); el.classList.toggle("bad", LBAD.has("u|" + k));
+    const was = pv.any ? pv.v[k] : null;
+    $("lp-" + k).textContent = isNum(was) ? fmt(was) : ""; $("lx-" + k).classList.toggle("far", k !== "sp" && isFar(e.v[k], was));
+  }
+  $("lv-mg").textContent = isNum(e.v.mg) ? e.v.mg.toFixed(3) : "";
+  for (const r of LB_ROWS) if (r.c) seg("seg-lb" + r.c, r.o.map(o => ({k:o[0], t:o[1]})), e.v[r.c], "lbc");
+  $("lb-next").textContent = units[units.length - 1] === unit ? "رجوع لأول مقطرة" : "المقطرة التالية";
+}
+function renderLbCommon(page, act, force){
+  for (const a of LB_AC) seg("seg-ac" + a, ["IS", "SB", "NA"].map(k => ({k, t:LB_TXT[k]})), page.ac["s" + a] || "", "lbac");
+  seg("seg-lbdu", LB_AC.map(k => ({k, t:k})), page.ac.du || "", "lbdu");
+  for (const k of ["lA", "lB", "lC", "lD", "ip", "mq"]) { const el = $("lc-" + k), bad = LBAD.has("c|" + k); if ((el !== act || force) && !bad) setBox(el, fmt(page.ac[k])); el.classList.toggle("bad", bad); }
+  $("lc-mu").value = UNITS.includes(page.ac.mu) ? page.ac.mu : "";
+}
+// the lines of the paper sheet: [label, per distiller [[value, from the readings], …]] and the common lines [label, text]
+function lbLines(date, p, dcr, page){
+  const es = DCR_UNITS[dcr - 1].map(u => lbUnit(date, p, u, page)), au = (e, k, dp) => [isNum(e.v[k]) && (e.any) ? fmt(e.v[k], dp) : "", e.auto.has(k)];
+  const pair = (e, a, b) => [au(e, a), b === "ab" ? [[au(e, "sa")[0], au(e, "sb")[0]].some(Boolean) ? (au(e, "sa")[0] || "–") + "/" + (au(e, "sb")[0] || "–") : "", false] : au(e, b)];
+  const one = (e, t) => [[e.any ? t : "", false]];
+  const rows = [
+    ["Distillate production (T/Hr, MIGPD)", es.map(e => [au(e, "dp"), [isNum(e.v.mg) ? e.v.mg.toFixed(3) : "", e.auto.has("dp")]])],
+    ["1st Stage / Last stage levels (mm)", es.map(e => pair(e, "l1", "l2"))],
+    ["Make Up Flow (T/Hr) / Make Up C.V %", es.map(e => pair(e, "mk", "mc"))],
+    ["Sea Water Flow (T/Hr) / Sea water C.V A/B %", es.map(e => pair(e, "sw", "ab"))],
+    ["Brine Blow Down Flow (T/Hr) / BBD C.V %", es.map(e => pair(e, "bd", "bc"))],
+    ["S.W makeup strainer C/O", es.map(e => one(e, LB_TXT[e.v.so]))],
+    ["Return Condensate", es.map(e => one(e, LB_TXT[e.v.rc]))],
+    ["Distiller Dump Control valve · Set Point", es.map(e => [au(e, "sp")])],
+    ["Distiller Dump · Conductivity (µs/cm)", es.map(e => [au(e, "cd")])]
+  ];
+  const a = page.ac, inS = s => LB_AC.filter(x => a["s" + x] === s).join(", ");
+  const common = [
+    ["Air Compressor", [["I/S", inS("IS")], ["S/B", inS("SB")], ["N/A", inS("NA")], ["Duty Selector", a.du || ""]].filter(x => x[1]).map(x => x[0] + ": " + x[1]).join("    ")],
+    ["Load (AMP)", LB_AC.filter(x => isNum(a["l" + x])).map(x => x + ": " + fmt(a["l" + x])).join("    ")],
+    ["Instrument Air Pressure (BarA)", fmt(a.ip)],
+    ["Dist. For Station Make Up & Conductivity (µs/cm)", [a.mu || "", fmt(a.mq)].filter(Boolean).join("    ")]
+  ];
+  return {rows, common};
+}
+function renderLbTable(page, units){
+  const x = lbLines(S.date, S.lb.p, S.lb.dcr, page);
+  $("lb-tname").textContent = page.ce ? "Charge Eng: " + page.ce : "";
+  $("lb-table").innerHTML = `<thead><tr><th class="c1">Description</th>` + units.map(u => `<th colspan="2" class="us">${u}</th>`).join("") + `</tr></thead><tbody>` +
+    x.rows.map(r => `<tr><td class="c1">${esc(r[0])}</td>` + r[1].map(c => c.map((v, i) => `<td${c.length === 1 ? ' colspan="2"' : ""} class="${i ? "" : "us"}${v[1] ? " au" : ""}">${esc(v[0])}</td>`).join("")).join("") + `</tr>`).join("") +
+    x.common.map(r => `<tr><td class="c1">${esc(r[0])}</td><td class="us l" colspan="16" style="white-space:pre">${esc(r[1])}</td></tr>`).join("") + `</tbody>`;
+}
+const lbGrow = t => { t.style.height = "auto"; t.style.height = Math.max(44, t.scrollHeight + 2) + "px"; };
+const lbWho = n => S.role === "admin" ? `<span class="by">${esc(accName(n.by))}${msOf(n.at) ? ' <span dir="ltr">' + hm(msOf(n.at)) + "</span>" : ""}${n.x ? " · انمسحت" : ""}</span>` : "";
+function lbRead(list, edit){
+  return `<ul class="lread" dir="ltr">` + list.map(n => `<li${n.x ? ' class="gone"' : ""}>` + (n.u || n.h ? `<span class="nk" dir="ltr">${esc([n.u, n.h].filter(Boolean).join(" · "))}</span>` : "") +
+    `<span class="nt" dir="auto">${esc(n.t)}</span>${lbWho(n)}` + (edit && !n.x ? `<button type="button" class="ghost sm" data-lbcopy="${esc(n.src + "|" + n.id)}">كمّلها</button>` : "") + `</li>`).join("") + `</ul>`;
+}
+function renderLbNotes(page, edit, act, force){
+  const box = $("lb-nlist"), admin = S.role === "admin", list = lbNotes(page), gone = admin ? lbNotes(page, true).filter(n => n.x) : [];
+  $("lb-nhead").hidden = $("lb-nacts").hidden = !edit;
+  $("lb-nhint").textContent = edit ? "اكتب النوت وتنحفظ لحالها. المقطرة والساعة مو لازم." : "نوت هالشفت، للعرض بس.";
+  if (!edit) { box.dataset.for = ""; box.innerHTML = list.length ? lbRead(list, false) : `<p class="hint" dir="rtl">ما في نوت بهالفترة.</p>`; return; }
+  const key = lbId(S.date, S.lb.p, S.lb.dcr) + "|" + list.concat(gone).map(n => n.id + (n.x ? "x" : "")).join(",");
+  if (force || box.dataset.for !== key) {
+    // rows are rebuilt only when a note comes or goes; the box being typed in keeps its cursor
+    const id = box.contains(act) ? act.id : "", pos = id ? [act.selectionStart, act.selectionEnd] : null;
+    box.dataset.for = key;
+    box.innerHTML = list.length ? list.map(n => `<div class="lnote" data-n="${esc(n.id)}"><input class="txt" id="nu-${esc(n.id)}" data-nf="u" maxlength="20" placeholder="UNIT" list="lb-nunits" autocomplete="off" aria-label="Unit">` +
+      `<input class="txt" id="nh-${esc(n.id)}" data-nf="h" maxlength="5" inputmode="numeric" placeholder="HRS" autocomplete="off" aria-label="Hours">` +
+      `<textarea id="nt-${esc(n.id)}" data-nf="t" rows="1" maxlength="2000" dir="auto" aria-label="Note"></textarea><button type="button" class="danger" data-ndel>مسح</button></div>`).join("")
+      : `<p class="hint" dir="rtl">ما في نوت للحين.</p>`;
+    if (gone.length) box.innerHTML += `<p class="hint" dir="rtl">نوت انمسحت (تبين للمشرف بس):</p>` + lbRead(gone, false);
+    for (const n of list) for (const f of ["u", "h", "t"]) $("n" + f + "-" + n.id).value = n[f] || "";
+    if (id && $(id)) { $(id).focus({preventScroll:true}); try { $(id).setSelectionRange(pos[0], pos[1]); } catch (e) {} }
+  } else for (const n of list) for (const f of ["u", "h", "t"]) { const el = $("n" + f + "-" + n.id); if (el !== act && !LBAD.has("n|" + n.id)) setBox(el, n[f] || ""); }
+  for (const n of list) { lbGrow($("nt-" + n.id)); $("nh-" + n.id).classList.toggle("bad", LBAD.has("n|" + n.id)); }
+  const us = DCR_UNITS[S.lb.dcr - 1].concat([0, 2, 4, 6].map(i => DCR_UNITS[S.lb.dcr - 1][i].slice(0, 2) + "A/B"), "Common"), o = us.map(u => `<option value="${u}"></option>`).join("");
+  if ($("lb-nunits").innerHTML !== o) $("lb-nunits").innerHTML = o;
+}
+// the pages before the one shown that have notes, newest first
+function lbBefore(){
+  const out = []; let d = S.date, p = S.lb.p;
+  for (let i = 0; i < LB_DAYS * 3 + 2; i++) {
+    [d, p] = lbPrevOf(d, p); if (d < addDays(S.date, -LB_DAYS) || !lbMaySee(d)) break;
+    const page = lbPage(d, p, S.lb.dcr), src = lbId(d, p, S.lb.dcr), list = lbNotes(page, S.role === "admin").map(n => Object.assign(n, {src}));
+    if (list.length) out.push({d, p, s: lbShift(d, p, page), ce: page.ce, list, live: list.filter(n => !n.x), src});
+  }
+  return out;
+}
+let lbOpen = {};
+function renderLbFeed(edit){
+  const all = lbBefore(), first = all.find(x => x.live.length), box = $("lb-feed");
+  $("lb-phint").textContent = S.role === "admin" ? "من " + LB_DAYS + " أيام قبل التاريخ المفتوح. غيّر التاريخ فوق تشوف الأقدم." : "من آخر " + LB_DAYS + " أيام.";
+  box.innerHTML = all.length ? all.map((x, i) => `<details class="lshift" data-src="${x.src}"${(x.src in lbOpen ? lbOpen[x.src] : i === 0) ? " open" : ""}><summary><span class="chip" style="--h:${HUE[x.s]}">${x.s}</span>` +
+    `<span class="d" dir="ltr">${x.p.toUpperCase()} · ${dmy(x.d)}</span><span class="hint">${x.live.length} نوت${x.ce ? ` · <bdi>${esc(x.ce)}</bdi>` : ""}</span></summary><div class="ls">${lbRead(x.list, edit)}</div></details>`).join("")
+    : `<p class="hint">${S.lb.loaded ? "ما في نوت من الشفتات اللي قبل." : "يحمّل…"}</p>`;
+  const j = $("lb-jump"); j.hidden = !first;
+  if (first) j.innerHTML = `<span class="chip" style="--h:${HUE[first.s]}">${first.s}</span> نوت الشفت اللي قبله (${first.live.length}) · <span dir="ltr">${first.p.toUpperCase()} ${dmy(first.d).slice(0, 5)}</span>`;
+  $("lb-copyall").hidden = !first;
+}
+
+/* ---------- saving ---------- */
+// k/i: the part that changes (see w above); v: only the boxes that changed. Sent a moment after typing stops.
+function lbPut(k, i, v){
+  if (!canEditLb()) { renderLb(true); return; }
+  const date = S.date, p = S.lb.p, dcr = S.lb.dcr, id = lbId(date, p, dcr), key = id + "|" + k + "|" + i;
+  LP[key] = {id, date, p, dcr, k, i, s: S.role === "admin" ? lbShift(date, p, lbPage(date, p, dcr)) : S.shift, v: Object.assign({}, LP[key] && LP[key].v, v)};
+  clearTimeout(lbT); lbT = setTimeout(lbSaveNow, 600);
+  lbSay("يحفظ…", "note", k === "n" ? "lb-nmsg" : "lb-msg");
+}
+async function lbDoSave(){
+  if (!db || !S.role) return "error";
+  let out = "ok"; const jobs = [];
+  for (const key of Object.keys(LP)) {
+    const x = LP[key]; let v = x.v;
+    const stored = S.lb.docs[x.id], msg = x.k === "n" ? "lb-nmsg" : "lb-msg";
+    const data = {date:x.date, month:monthOf(x.date), dcr:x.dcr, p:x.p, s:x.s, by:myAcct(), at:TS, w:{k:x.k, i:x.i}};
+    if (x.k === "h") data.ce = v.ce;
+    else if (x.k === "c") data.ac = v;
+    else if (x.k === "u") {
+      // the first time a distiller is written, its usual choices are written with it, as on the paper sheet
+      if (S.lb.loaded && !(stored && isObj(stored.u) && isObj(stored.u[x.i]))) { const e = lbUnit(x.date, x.p, x.i).v; v = Object.assign({so:e.so, rc:e.rc, sp:e.sp}, v); }
+      data.u = {[x.i]: v};
+    } else {
+      const old = stored && isObj(stored.notes) ? stored.notes[x.i] : null;
+      if (!old && !String(v.t || "").trim()) continue;               // an empty new note waits for its text
+      data.notes = {[x.i]: Object.assign(old ? {} : {u:"", h:"", t:"", o:nowMs()}, v, {by:myAcct(), at:TS})};
+    }
+    const what = "Log Book " + (x.k === "u" ? x.i : x.k === "n" ? "(نوت)" : x.k === "c" ? "Common" : "Charge Eng.") + " (" + x.date + " " + x.p.toUpperCase() + ")";
+    const p = safeSet("lb", x.id, data, "lb|" + key);
+    if (S.lb.key.startsWith(S.date)) S.lb.docs[x.id] = deepMerge(stored || {}, Object.assign({}, data, {at:nowMs()}));   // shown until the snapshot arrives
+    delete LP[key];
+    jobs.push(commit(p, what).then(how => lbSay(how === "ok" ? "انحفظت ✓" : "انحفظت على الجهاز، وبترتفع أول ما يرجع النت.", "good", msg),
+      err => { out = "error"; lbSay(errText(err), "bad", msg); }));
+  }
+  S.lb.saving = true;
+  try { await Promise.all(jobs); } finally { S.lb.saving = false; }
+  return out;
+}
+const lbWaiting = () => Object.keys(LP).some(k => LP[k].k !== "n" || String(LP[k].v.t || "").trim() || (S.lb.docs[LP[k].id] && isObj(S.lb.docs[LP[k].id].notes) && S.lb.docs[LP[k].id].notes[LP[k].i]));
+function lbSaveNow(){
+  clearTimeout(lbT); lbT = 0;
+  if (lbSaving) return lbSaving.then(() => lbWaiting() ? lbSaveNow() : "ok");
+  if (!lbWaiting()) return Promise.resolve("ok");
+  lbSaving = lbDoSave().finally(() => { lbSaving = null; });
+  return lbSaving;
+}
+// Before moving elsewhere: send what was typed, and forget empty new notes.
+async function lbLeave(){
+  if (LBAD.size) { toast("في خانة باللوق بوك قيمتها مو صحيحة. صحّحها أو امسحها أول."); return false; }
+  if (lbDirty() || lbSaving) {
+    const r = await Promise.race([lbSaveNow(), sleep(1500).then(() => "slow")]);
+    if (r === "error") return canEditLb() ? false : true;
+  }
+  for (const k in LP) if (LP[k].k === "n" && !String(LP[k].v.t || "").trim()) delete LP[k];
+  S.lb.fresh = [];
+  return true;
+}
+const lbNewId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8).padEnd(6, "0");
+function lbAddNote(v, focus){
+  const id = lbNewId(); S.lb.fresh.push(id);
+  lbPut("n", id, Object.assign({u:"", h:"", t:"", o:Math.round(nowMs()) + S.lb.fresh.length}, v));
+  renderLb(); if (focus) { $("nt-" + id).focus(); }
+}
+function lbCopy(src, ids){
+  const [d, p, n] = src.split("_"), from = lbPage(d, p, Number(n)), mine = new Set(lbNotes(lbPage(S.date, S.lb.p, S.lb.dcr)).map(x => x.t.trim()));
+  let c = 0;
+  for (const x of lbNotes(from)) { if (ids && !ids.includes(x.id)) continue; if (mine.has(x.t.trim())) continue; mine.add(x.t.trim()); lbAddNote({u:x.u || "", t:x.t}); c++; }
+  toast(c ? "انتقلت " + c + " نوت لصفحة شفتك. عدّل اللي تغير منها." : "هالنوت موجودة عندك.");
+}
+// what a page holds that did not go up (the list "ما انرفعت")
+function lbKept(d){
+  const out = [];
+  if (isObj(d.u)) for (const u in d.u) out.push({unit:u, v:d.u[u]});
+  if (isObj(d.ac)) out.push({unit:"Common", v:d.ac});
+  if ("ce" in d) out.push({unit:"Charge Eng.", v:{ce:d.ce}});
+  if (isObj(d.notes)) for (const k in d.notes) { const n = d.notes[k]; if (isObj(n)) out.push({unit:n.u || "Note", v: n.h ? {h:n.h, t:n.t} : {t:n.t}}); }
+  return out;
+}
+// 830, 8.30, 08:30 → 08:30; empty stays empty; anything else is not an hour
+function lbHour(x){
+  const s = String(x || "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).trim(); if (!s) return "";
+  const m = /^(\d{1,2})(?:[:.٫]?(\d{2}))?$/.exec(s); return m && +m[1] < 24 && +(m[2] || 0) < 60 ? pad(+m[1]) + ":" + (m[2] || "00") : null;
+}
+/* ---------- print: the readings on one page, the notes on the next, like the Word sheet ---------- */
+function lbWrap(t, n){
+  const out = [];
+  for (const line of String(t).split(/\r?\n/)) { let cur = "";
+    for (let w of line.trim().split(/\s+/)) { while (w.length > n) { if (cur) { out.push(cur); cur = ""; } out.push(w.slice(0, n)); w = w.slice(n); } if ((cur + " " + w).length > n && cur) { out.push(cur); cur = w; } else cur = cur ? cur + " " + w : w; }
+    if (cur) out.push(cur); }
+  return out;
+}
+function printLb(){
+  const date = S.date, p = S.lb.p, dcr = S.lb.dcr, page = lbPage(date, p, dcr), x = lbLines(date, p, dcr, page), units = DCR_UNITS[dcr - 1];
+  let day = ""; try { day = new Intl.DateTimeFormat("en-GB", {weekday:"long"}).format(parseYmd(date)); } catch (e) {}
+  const head = t => `<section class="pp"><div class="ph"><div class="l">MINISTRY OF ELECTRICITY &amp; WATER<br>DOHA WEST POWER STATION<br>DISTILLATION PLANT</div>` +
+    `<div class="c"><b>${t}</b><span>${LB_P[p]} (${p.toUpperCase()}) · Group ${lbShift(date, p, page)} · DCR ${dcr}</span></div>` +
+    `<div class="r">Date: <u>${dmy(date)}</u> ${esc(day)}<br>Charge Eng: <u>${esc(page.ce)}</u></div></div>`;
+  const foot = `<div class="pf"><span>Reading · Log Book</span><span>Printed ${dmy(ymd(kw()))} ${hm(nowMs())}</span></div></section>`;
+  let h = head("DCR LOG BOOK") + `<table class="nt"><colgroup><col style="width:24%">` + units.map(() => `<col style="width:4.75%"><col style="width:4.75%">`).join("") + `</colgroup><thead><tr><th class="dsc">Description</th>` +
+    units.map(u => `<th colspan="2">${u}</th>`).join("") + `</tr></thead><tbody>` +
+    x.rows.map(r => `<tr><td class="dsc">${esc(r[0])}</td>` + r[1].map(c => c.map((v, i) => `<td${c.length === 1 ? ' colspan="2"' : ""}${i ? "" : ' class="us"'}>${esc(v[0])}</td>`).join("")).join("") + `</tr>`).join("") +
+    `<tr class="sep"><th class="dsc" colspan="17">Common</th></tr>` +
+    x.common.map(r => `<tr><td class="dsc">${esc(r[0])}</td><td class="dsc" colspan="16">${esc(r[1]).replace(/ {4}/g, " · ")}</td></tr>`).join("") + `</tbody></table>` + foot;
+  const rows = []; for (const n of lbNotes(page)) lbWrap(n.t, 115).forEach((t, i) => rows.push([i ? "" : n.u || "", i ? "" : n.h || "", t]));
+  for (let i = 0; i < Math.max(rows.length, 1); i += 25) {
+    const part = rows.slice(i, i + 25); while (part.length < 12) part.push(["", "", ""]);
+    h += head("DCR LOG BOOK · NOTES") + `<table class="nt"><colgroup><col style="width:9%"><col style="width:6%"><col style="width:85%"></colgroup><thead><tr><th>UNIT</th><th>HRS</th><th class="dsc">NOTE</th></tr></thead><tbody>` +
+      part.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td class="dsc">${esc(r[2])}</td></tr>`).join("") + `</tbody></table>` + foot;
+  }
+  printPdf(h, "Log Book " + dmy(date) + " " + p.toUpperCase() + " DCR " + dcr);
+}
+function wireLb(){
+  buildLb();
+  const on = (id, ev, fn) => $(id).addEventListener(ev, fn);
+  const hit = (ev, a) => { const b = ev.target.closest("button[data-" + a + "]"); return b ? b.getAttribute("data-" + a) : null; };
+  // a number box: stored when it is a number, coloured when it is not
+  const num = (el, part, k, put) => { latinize(el); const r = normNum(el.value), b = part + "|" + k; el.classList.toggle("bad", !r.ok); el.classList.remove("auto"); if (r.ok) { LBAD.delete(b); put({[k]: r.v}); } else LBAD.add(b); };
+  const go = async fn => { if (await lbLeave()) { fn(); lbSay(AUTO_NOTE, "note"); lbSay("", "note", "lb-nmsg"); renderLb(true); } };
+  on("seg-lbdcr", "click", ev => { const k = Number(hit(ev, "lbdcr")); if (k && k !== S.lb.dcr) go(() => { S.lb.dcr = k; S.lb.unit = DCR_UNITS[k - 1][0]; }); });
+  on("seg-lbp", "click", ev => { const k = hit(ev, "lbp"); if (k && k !== S.lb.p) go(() => { S.lb.p = k; }); });
+  on("lb-units", "click", ev => { const u = hit(ev, "lbu"); if (u && u !== S.lb.unit) go(() => { S.lb.unit = u; }); });
+  on("lb-next", "click", () => go(() => { const b = DCR_UNITS[S.lb.dcr - 1]; S.lb.unit = b[b.indexOf(S.lb.unit) + 1] || b[0]; window.scrollTo({top: $("lb-form").offsetTop - 70}); }));
+  on("lb-ce", "input", ev => lbPut("h", "ce", {ce: ev.target.value.slice(0, 60)}));
+  on("lb-rows", "input", ev => { const k = ev.target.dataset.lk; if (!k) return; num(ev.target, "u", k, v => lbPut("u", S.lb.unit, v)); renderLb(); });
+  on("lb-rows", "click", ev => { const k = hit(ev, "lbc"); if (!k) return; lbPut("u", S.lb.unit, {[k === "PS" || k === "DU" ? "rc" : "so"]: k}); renderLb(); });
+  on("lb-rows", "keydown", ev => {
+    if (ev.key !== "Enter" || !ev.target.dataset.lk) return; ev.preventDefault();
+    const i = LB_NUM.indexOf(ev.target.dataset.lk); if (i < LB_NUM.length - 1) { const n = $("lv-" + LB_NUM[i + 1]); n.focus(); n.select(); } else $("lb-next").focus();
+  });
+  on("lb-common", "input", ev => { const k = ev.target.dataset.lc; if (!k || k === "mu") return; num(ev.target, "c", k, v => lbPut("c", "ac", v)); renderLb(); });
+  on("lc-mu", "change", ev => { lbPut("c", "ac", {mu: ev.target.value}); renderLb(); });
+  on("lb-common", "click", ev => {
+    const b = ev.target.closest("button[data-lbac],button[data-lbdu]"); if (!b) return;
+    const ac = b.getAttribute("data-lbac"), k = ac ? "s" + b.parentNode.id.slice(-1) : "du", v = ac || b.getAttribute("data-lbdu");
+    lbPut("c", "ac", {[k]: b.getAttribute("aria-pressed") === "true" ? "" : v}); renderLb();          // pressing it again clears it
+  });
+  on("lb-add", "click", () => lbAddNote({}, true));
+  on("lb-copyall", "click", () => { const x = lbBefore().find(y => y.live.length); if (x) lbCopy(x.src); });
+  on("lb-feed", "click", ev => {
+    const c = hit(ev, "lbcopy"); if (c) { const [src, id] = c.split("|"); lbCopy(src, [id]); return; }
+    const s = ev.target.closest("summary"); if (s) lbOpen[s.parentNode.dataset.src] = !s.parentNode.open;
+  });
+  on("lb-jump", "click", () => { const f = $("lb-feed").querySelector("details"); if (f) f.open = true; $("lb-prev").scrollIntoView({block:"start", behavior:"smooth"}); });
+  on("lb-nlist", "input", ev => {
+    const f = ev.target.dataset.nf, row = ev.target.closest(".lnote"); if (!f || !row) return; const id = row.dataset.n;
+    if (f === "t") lbGrow(ev.target);
+    if (f === "h") { const h = lbHour(ev.target.value); if (h === null) return; LBAD.delete("n|" + id); ev.target.classList.remove("bad"); lbPut("n", id, {h}); return; }
+    lbPut("n", id, {[f]: ev.target.value});
+  });
+  on("lb-nlist", "change", ev => {
+    const row = ev.target.closest(".lnote"); if (!row || ev.target.dataset.nf !== "h") return;
+    const h = lbHour(ev.target.value), b = "n|" + row.dataset.n; ev.target.classList.toggle("bad", h === null);
+    if (h === null) LBAD.add(b); else { LBAD.delete(b); ev.target.value = h; lbPut("n", row.dataset.n, {h}); }
+  });
+  on("lb-nlist", "click", ev => {
+    const b = ev.target.closest("button[data-ndel]"); if (!b) return;
+    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "متأكد؟"; setTimeout(() => { delete b.dataset.sure; b.textContent = "مسح"; }, 4000); return; }
+    const id = b.closest(".lnote").dataset.n, d = S.lb.docs[lbId(S.date, S.lb.p, S.lb.dcr)], key = lbId(S.date, S.lb.p, S.lb.dcr) + "|n|" + id;
+    LBAD.delete("n|" + id); S.lb.fresh = S.lb.fresh.filter(x => x !== id);
+    if (d && isObj(d.notes) && d.notes[id]) lbPut("n", id, {x:true}); else delete LP[key];
+    renderLb();
+  });
+  for (const id of ["lb-form", "lb-common", "lb-notes", "lb-ce"]) on(id, "change", () => { if (lbDirty()) lbSaveNow(); });
+  on("lb-form", "focusout", () => setTimeout(() => { if (S.view === "lb") renderLb(); }, 100));
+  on("lb-print", "click", () => { if (S.date) printLb(); });
+}
+
 /* ---------- supervisor readings (admin only) ---------- */
 // sup/<date>_<dcr> = {date, month, dcr, u:{D5A:{"Ti-101": 26, …}}}
 const SUP_TAGS = ["Ti-101", "Pi-101", "TR-104", "PI-102", "Ti-301", "FI-611", "FI-612"];
@@ -2603,7 +3150,7 @@ async function exportDistiller(){
 /* ---------- backup (admin) ---------- */
 // Every stored document, as one JSON file. Times are written as milliseconds.
 // archiveParts are not in it: they are a packed copy of the same readings.
-const BACKUP_COLS = ["sheets", "stamps", "night", "sup", "config", "archive", "log"];
+const BACKUP_COLS = ["sheets", "stamps", "night", "sup", "lb", "config", "archive", "log"];
 function plain(x){
   if (x === null || typeof x !== "object") return x;
   if (typeof x.toMillis === "function") return {_ms: x.toMillis()};
@@ -3098,6 +3645,7 @@ async function flushWrites(){
   try {
     if (S.form.dirty || S.form.swtDirty) await saveNow().catch(() => {});
     if (S.night.dirty || S.night.swiDirty) await nightSaveNow().catch(() => {});
+    if (lbDirty()) await lbSaveNow().catch(() => {});
     if (!db || typeof FB.waitForPendingWrites !== "function") return true;
     return "ok" === await Promise.race([FB.waitForPendingWrites(db).then(() => "ok", () => "err"), sleep(FLUSH_MS).then(() => "slow")]);
   } finally { S.flushing = false; renderNotice(); }
@@ -3262,9 +3810,11 @@ function wire(){
     S.flushing = true; renderNotice();
     const r = await saveNow();                           // finish storing before the account is closed
     const rn = r === "invalid" || r === "noshift" || r === "error" ? "" : await nightSaveNow();
+    const rl = r === "invalid" || r === "noshift" || r === "error" ? true : await lbLeave();
     S.flushing = false; renderNotice();
     if (r === "invalid" || r === "noshift" || r === "error") return;
     if (rn === "invalid" || rn === "error") return toast("قراءة Night Reading ما انحفظت. صححها أول.");
+    if (!rl) return;
     signOutNow();
   });
   on("seg-shift", "click", ev => { const k = pressed(ev, "shift"); if (!k || S.role !== "admin") return; S.shift = k; renderSegs(); if (S.form.dirty || S.form.swtDirty) saveNow(); else stat(AUTO_NOTE, "note"); });
@@ -3333,6 +3883,7 @@ function wire(){
   on("tab-entry", "click", () => setView("entry"));
   on("tab-review", "click", () => setView("review"));
   on("tab-night", "click", () => setView("night"));
+  on("tab-lb", "click", () => setView("lb"));
   on("tab-sup", "click", () => setView("sup"));
   on("x-day", "click", exportDay); on("x-month", "click", exportMonth); on("x-copy", "click", copySheet);
   on("x-dist", "click", exportDistiller); on("x-backup", "click", exportBackup);
@@ -3344,7 +3895,7 @@ function wire(){
   on("charts", "pointermove", chartTip); on("charts", "pointerdown", chartTip);
   on("charts", "pointerleave", () => chartTip({target: document.body}));
   let rsT = 0; window.addEventListener("resize", () => { clearTimeout(rsT); rsT = setTimeout(renderCharts, 150); });
-  wireNight(); wireSup();
+  wireNight(); wireLb(); wireSup();
   on("tab-arch", "click", () => setView("arch"));
   on("tab-log", "click", () => setView("log"));
   on("bk-get", "click", exportBackup);
@@ -3360,10 +3911,10 @@ function wire(){
   on("seg-logmode", "click", ev => { const k = pressed(ev, "logmode"); if (!k || k === S.log.mode) return; S.log.mode = k; S.log.rows = []; renderLog(); loadLog(); });
   on("log-refresh", "click", loadLog);
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) { if (S.form.dirty || S.form.swtDirty) saveNow(); if (S.night.dirty || S.night.swiDirty) nightSaveNow(); return; }   // store at once when the page is put away
+    if (document.hidden) { if (S.form.dirty || S.form.swtDirty) saveNow(); if (S.night.dirty || S.night.swiDirty) nightSaveNow(); if (lbDirty()) lbSaveNow(); return; }   // store at once when the page is put away
     if (!idleOut()) { applyClock(false); if (S.role) beat(); }
   });
-  window.addEventListener("pagehide", () => { if (S.form.dirty || S.form.swtDirty) saveNow(); if (S.night.dirty || S.night.swiDirty) nightSaveNow(); });
+  window.addEventListener("pagehide", () => { if (S.form.dirty || S.form.swtDirty) saveNow(); if (S.night.dirty || S.night.swiDirty) nightSaveNow(); if (lbDirty()) lbSaveNow(); });
   for (const name of ["pointerdown", "keydown", "input", "wheel", "touchstart"]) document.addEventListener(name, onActivity, {capture:true, passive:true});
 }
 
@@ -3402,12 +3953,12 @@ async function boot(){
 }
 // A new version on the site: the page reloads by itself when nothing is being typed or saved
 // (an app added to the iPhone home screen otherwise keeps the old page).
-const APP_V = "20261210a";
+const APP_V = "20261215a";
 async function checkVersion(){
   try {
     const v = (await (await fetch("version.txt?" + Date.now(), {cache: "no-store"})).text()).trim();
     if (!/^\d{8}[a-z]?$/.test(v) || v === APP_V) return;
-    const busy = S.form.dirty || S.form.swtDirty || S.form.saving || S.night.dirty || S.night.swiDirty || S.night.saving;
+    const busy = S.form.dirty || S.form.swtDirty || S.form.saving || S.night.dirty || S.night.swiDirty || S.night.saving || lbBusy();
     // at most once every 3 minutes, so a page still cached on the way never reloads in a loop
     let last = 0; try { last = Number(sessionStorage.getItem("reloadAt")) || 0; } catch (e) {}
     if (busy || Date.now() - last < 180000) return;

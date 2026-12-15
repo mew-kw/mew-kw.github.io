@@ -281,6 +281,90 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ---------- Log Book: مستند لكل تاريخ وفترة وقسم، اسمه مثل 2026-12-05_m_1 ----------
+    // الشفت يكتب صفحة فترته بس وهو على الدوام، ويقرا صفحات قسمه من اليوم لين 3 أيام قبل. المشرف يقرا ويعدل الكل.
+    // محد يقدر يمسح صفحة أو نوت (حتى المشرف): النوت اللي تنمسح بالبرنامج تتعلم x بس، وتظل محفوظة.
+    // كل حفظ يغير جزء واحد، واسمه بـw: {k: u مقطرة | n نوت | c المشترك | h اسم المهندس, i: أي وحدة}.
+    function lbSeen(id) {
+      let m = nowMin();
+      let d = id[0:10];
+      return d.matches(dayRe(m)) || d.matches(dayRe(m - 1440)) || d.matches(dayRe(m - 2880)) || d.matches(dayRe(m - 4320));
+    }
+    function lbN(v, k) {
+      return v.get(k, 0) is number || v[k] == null;
+    }
+    function lbUnitOk(e) {
+      return e is map
+        && e.keys().hasOnly(['dp', 'l1', 'l2', 'mk', 'mc', 'sw', 'sa', 'sb', 'bd', 'bc', 'sp', 'cd', 'so', 'rc'])
+        && lbN(e, 'dp') && lbN(e, 'l1') && lbN(e, 'l2') && lbN(e, 'mk') && lbN(e, 'mc') && lbN(e, 'sw')
+        && lbN(e, 'sa') && lbN(e, 'sb') && lbN(e, 'bd') && lbN(e, 'bc') && lbN(e, 'sp') && lbN(e, 'cd')
+        && e.get('so', 'ND') in ['ND', 'AB', 'BA']
+        && e.get('rc', 'PS') in ['PS', 'DU'];
+    }
+    function lbCommonOk(c) {
+      return c is map
+        && c.keys().hasOnly(['sA', 'sB', 'sC', 'sD', 'lA', 'lB', 'lC', 'lD', 'du', 'ip', 'mu', 'mq'])
+        && c.get('sA', '') in ['', 'IS', 'SB', 'NA'] && c.get('sB', '') in ['', 'IS', 'SB', 'NA']
+        && c.get('sC', '') in ['', 'IS', 'SB', 'NA'] && c.get('sD', '') in ['', 'IS', 'SB', 'NA']
+        && lbN(c, 'lA') && lbN(c, 'lB') && lbN(c, 'lC') && lbN(c, 'lD') && lbN(c, 'ip') && lbN(c, 'mq')
+        && c.get('du', '') in ['', 'A', 'B', 'C', 'D']
+        && (c.get('mu', '') == '' || c.mu in dcrUnits(1) || c.mu in dcrUnits(2));
+    }
+    function lbNoteOk(i, n) {
+      return i.matches('^[a-z0-9]{8,24}$')
+        && n is map
+        && n.keys().hasOnly(['u', 'h', 't', 'o', 'by', 'at', 'x'])
+        && n.keys().hasAll(['t', 'o', 'by', 'at'])
+        && n.t is string && n.t.size() <= 2000
+        && n.get('u', '') is string && n.get('u', '').size() <= 20
+        && n.get('h', '') is string && n.get('h', '').matches('^([0-2][0-9]:[0-5][0-9])?$')
+        && n.o is number
+        && n.get('x', false) is bool
+        && n.by == acct()
+        && n.at == request.time;
+    }
+    // الجزء اللي اسمه بـw بس هو اللي تغير، وشكله صحيح. b = الصفحة قبل التعديل
+    function lbPartOk(d, b, w) {
+      return d.get('u', {}).diff(b.get('u', {})).affectedKeys().hasOnly(w.k == 'u' ? [w.i] : [])
+        && d.get('notes', {}).diff(b.get('notes', {})).affectedKeys().hasOnly(w.k == 'n' ? [w.i] : [])
+        && (w.k == 'c' || d.get('ac', {}) == b.get('ac', {}))
+        && (w.k == 'h' || d.get('ce', '') == b.get('ce', ''))
+        && (w.k == 'u' ? (w.i in dcrUnits(d.dcr) && lbUnitOk(d.u[w.i]))
+          : w.k == 'n' ? lbNoteOk(w.i, d.notes[w.i])
+          : w.k == 'c' ? lbCommonOk(d.ac)
+          : (w.k == 'h' && d.ce is string && d.ce.size() <= 60));
+    }
+    function lbValid(id, b) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['date', 'month', 'dcr', 'p', 's', 'ce', 'u', 'ac', 'notes', 'by', 'at', 'w'])
+        && d.keys().hasAll(['date', 'month', 'dcr', 'p', 's', 'by', 'at', 'w'])
+        && dateOk(d)
+        && d.dcr in [1, 2]
+        && d.p in ['m', 'a', 'n']
+        && id == d.date + '_' + d.p + '_' + string(d.dcr)
+        && (isAdmin() || (isDcr1() && d.dcr == 1) || (isDcr2() && d.dcr == 2))
+        && d.s in ['A', 'B', 'C', 'D', 'F']
+        && (isAdmin() || request.auth.token.email.matches('[12]' + {'A': 'a', 'B': 'b', 'C': 'c', 'D': 'd', 'F': 'f'}[d.s] + '@dcr-log[.]example'))
+        && d.by == acct()
+        && d.at == request.time
+        && d.w is map && d.w.keys().hasOnly(['k', 'i']) && d.w.i is string
+        && lbPartOk(d, b, d.w);
+    }
+    function lbDuty(m) {
+      return onDuty(m)
+        && request.resource.data.date.matches(dayRe(m))
+        && request.resource.data.p == ['m', 'a', 'n'][periodAt(m)];
+    }
+    match /lb/{id} {
+      allow get: if isAdmin()
+        || (((isDcr1() && id.matches('^[0-9-]{10}_[man]_1$')) || (isDcr2() && id.matches('^[0-9-]{10}_[man]_2$')))
+          && lbSeen(id));
+      allow list: if isAdmin();
+      allow create: if lbValid(id, {}) && (isAdmin() || lbDuty(nowMin()) || lbDuty(nowMin() - 10));
+      allow update: if lbValid(id, resource.data) && (isAdmin() || lbDuty(nowMin()) || lbDuty(nowMin() - 10));
+      allow delete: if false;
+    }
+
     // قراءات المشرف (Ti-101 … FI-612): المشرف بس يشوفها ويكتبها
     match /sup/{id} {
       allow read, write: if isAdmin();
