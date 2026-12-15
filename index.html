@@ -360,7 +360,6 @@ form.ro .num-in{background:transparent;border-style:dashed}
 .lbox .num-in{width:92px}
 .lbox .u{font-family:var(--font-num);font-size:.6875rem;color:var(--muted);white-space:nowrap}
 .lbox .prev{font-family:var(--font-num);font-size:.6875rem;line-height:1.1;min-height:1.1em;color:var(--muted)}
-.lbox output{display:grid;place-items:center;width:92px;height:44px;border:1px dashed var(--line);border-radius:8px;font-family:var(--font-num);font-variant-numeric:tabular-nums}
 .lbox .num-in.auto{color:var(--accent);background:var(--accent-soft)}
 .lbox.far .num-in:not(.bad){border-color:var(--warn);background:var(--warn-soft);color:var(--warn);font-weight:600}
 .lrow .seg{min-width:292px}
@@ -389,6 +388,13 @@ form.ro .num-in{background:transparent;border-style:dashed}
 .lread .nk{font-family:var(--font-num);font-size:.8125rem;font-weight:600;color:var(--accent);white-space:nowrap}
 .lread .by{font-size:.75rem;color:var(--muted);white-space:nowrap}
 .lread li.gone .nt{text-decoration:line-through;color:var(--muted)}
+.lbv{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:6px}
+.lbv .unit{min-height:48px;padding:4px 2px} .lbv .unit .uname{font-size:.8125rem} .lbv .unit .ustate{font-size:.75rem;font-weight:600;min-height:1.1em}
+.lbvh{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:4px}
+#seg-lbdu button{padding:0 4px;font-size:.875rem}
+@media (max-width:760px){ #f-lbdu:has(#seg-lbdu:not([hidden])){grid-column:1/-1} }
+.lbox .num-in[readonly]{background:transparent;border-style:dashed;color:inherit}
+@media (max-width:980px){ .lbv{grid-template-columns:repeat(8,minmax(0,1fr))} } @media (max-width:560px){ .lbv{grid-template-columns:repeat(4,minmax(0,1fr))} }
 @media (min-width:980px){ .lrows{grid-template-columns:1fr 1fr} }
 @media (max-width:760px){
   .lrow{grid-template-columns:1fr} .lrow .seg{min-width:0} .acs{grid-template-columns:1fr} .lbmore{grid-template-columns:1fr 1fr}
@@ -619,10 +625,15 @@ form.ro .num-in{background:transparent;border-style:dashed}
         <div class="cardhead"><h2 dir="ltr">Common</h2><span class="count" dir="ltr">Air Compressor</span></div>
         <div class="acs" id="lb-acs" dir="ltr"></div>
         <div class="lbmore" dir="ltr">
-          <div class="field"><span class="lab" id="lab-lbdu">Duty Selector</span><div class="seg num" id="seg-lbdu" role="group" aria-labelledby="lab-lbdu"></div></div>
+          <div class="field" id="f-lbdu"><span class="lab" id="lab-lbdu">Duty Selector</span><div class="seg num" id="seg-lbdu" role="group" aria-labelledby="lab-lbdu"></div><input class="txt" id="lc-du" data-lc="du" type="text" maxlength="12" autocomplete="off" aria-labelledby="lab-lbdu" style="font-family:var(--font-num);text-align:center"></div>
           <div class="field"><label class="lab" for="lc-ip">Instrument Air Pressure (BarA)</label><input class="num-in" id="lc-ip" data-lc="ip" type="text" inputmode="decimal" autocomplete="off"></div>
           <div class="field"><label class="lab" for="lc-mu">Dist. For Station Make Up</label><select class="txt" id="lc-mu" data-lc="mu"></select></div>
           <div class="field"><label class="lab" for="lc-mq">Make Up Conductivity (µs/cm)</label><input class="num-in" id="lc-mq" data-lc="mq" type="text" inputmode="decimal" autocomplete="off"></div>
+        </div>
+        <div id="lb-bvbox" hidden>
+          <div class="lbvh" dir="ltr"><span class="lab">BVP Service Distillers train A/B</span><button type="button" class="ghost sm" id="lb-bvall">All I/S</button></div>
+          <div class="lbv" id="lb-bv" dir="ltr" style="margin-top:8px"></div>
+          <p class="hint" style="margin-top:6px">كل ضغطة على الوحدة تغير حالتها: I/S، S/B، N/A، فاضي.</p>
         </div>
       </div>
 
@@ -2625,11 +2636,14 @@ function wireNight(){
 
 /* ---------- Log Book: one page per shift and DCR, readings on top and notes below ---------- */
 // lb/<date>_<period>_<dcr> = {date, month, dcr, p: m|a|n, s: shift letter, ce: charge engineer,
-//   u:{D1A:{dp, l1, l2, mk, mc, sw, sa, sb, bd, bc, so, rc, sp, cd}}, ac:{sA … lD, du, ip, mu, mq},
+//   bv:{D1A: IS|SB|NA, …} (DCR 2 only), u:{D1A:{dp, mg, l1, l2, mk, mc, sw, sa, sb, bd, bc, so, rc, sp, cd}}, ac:{sA … lD, du, ip, mu, mq},
 //   notes:{<id>:{u: unit, h: hours, t: text, o: order, by, at, x: removed}}, by, at, w:{k, i}}
 // Nothing here is ever deleted (firestore.rules): a removed note is only marked, and the admin still sees it.
 // A shift writes its own page while it is on duty, and reads its DCR's pages up to three days back; the admin reads all.
-// Every write changes one part, named in w: k = u (a distiller), n (a note), c (common), h (charge engineer).
+// Every write changes one part, named in w: k = u (a distiller), n (a note), c (common), b (BVP), h (charge engineer).
+// The two sections' paper sheets differ: DCR 1 has four air compressors and its MIGPD is worked out (220 × 24 × T/Hr);
+// DCR 2 has three, a standby selector switch (A-B-C, B-C-A, C-A-B, OFF), its MIGPD is written by hand (worked out until
+// it is typed), a BVP line for all sixteen distillers, and a dump set point of 100 everywhere.
 const LB_DAYS = 3;
 const LB_ROWS = [
   {t:"Distillate production", f:[["dp","T/Hr"],["mg","MIGPD"]]},
@@ -2641,14 +2655,15 @@ const LB_ROWS = [
   {t:"Return Condensate", c:"rc", o:[["PS","To Power station"],["DU","To Dump"]]},
   {t:"Distiller Dump Control valve", f:[["sp","Set Point"],["cd","µs/cm"]]}
 ];
-const LB_NUM = ["dp","l1","l2","mk","mc","sw","sa","sb","bd","bc","sp","cd"];
+const LB_NUM = ["dp","mg","l1","l2","mk","mc","sw","sa","sb","bd","bc","sp","cd"];
 const LB_AUTO = {dp:1, mk:5, sw:4, bd:6, cd:2};                 // taken from the readings: box → item number
 const LB_TXT = {ND:"Not Done", AB:"From A to B", BA:"From B to A", PS:"To Power station", DU:"To Dump", IS:"I/S", SB:"S/B", NA:"N/A"};
-const LB_AC = ["A","B","C","D"], LB_P = {m:"Morning", a:"Afternoon", n:"Night"};
-const LB_NAME = {dp:"Distillate production", l1:"1st Stage level", l2:"Last stage level", mk:"Make Up Flow", mc:"Make Up C.V %", sw:"Sea Water Flow", sa:"Sea water C.V A %", sb:"Sea water C.V B %",
+const LB_AC = ["A","B","C","D"], lbAcs = dcr => dcr === 2 ? LB_AC.slice(0, 3) : LB_AC, LB_DU = ["A-B-C","B-C-A","C-A-B","OFF"], LB_BV = ["IS","SB","NA",""], LB_P = {m:"Morning", a:"Afternoon", n:"Night"};
+const LB_NAME = {dp:"Distillate production", mg:"MIGPD", l1:"1st Stage level", l2:"Last stage level", mk:"Make Up Flow", mc:"Make Up C.V %", sw:"Sea Water Flow", sa:"Sea water C.V A %", sb:"Sea water C.V B %",
   bd:"Brine Blow Down Flow", bc:"BBD C.V %", so:"Strainer C/O", rc:"Return Condensate", sp:"Dump Set Point", cd:"Conductivity", ce:"Charge Eng.", t:"Note", h:"Hrs", u:"Unit",
   du:"Duty Selector", ip:"Instrument Air Pressure", mu:"Dist. For Station Make Up", mq:"Make Up Conductivity"};
 for (const a of LB_AC) { LB_NAME["s" + a] = "Air Compressor " + a; LB_NAME["l" + a] = "Load (AMP) " + a; }
+const lbMg = e => !isNum(e.v.mg) ? "" : e.auto.has("mg") ? e.v.mg.toFixed(3) : fmt(e.v.mg);   // as typed, or worked out to three places
 const lbMig = v => isNum(v) ? v * 220 * 24 / 1e6 : null;         // as in the Word sheet: 220 × 24 × T/Hr ÷ 1,000,000
 const lbId = (date, p, dcr) => date + "_" + p + "_" + dcr;
 const lbToday = () => duty().day;
@@ -2707,16 +2722,18 @@ function openLb(){
 
 /* what a page holds: the stored values, with what is typed and not sent yet on top */
 function lbPage(date, p, dcr){
-  const id = lbId(date, p, dcr), d = S.lb.docs[id], o = {u:{}, ac:{}, notes:{}, ce:"", s:"", has:!!d};
+  const id = lbId(date, p, dcr), d = S.lb.docs[id], o = {u:{}, ac:{}, bv:{}, notes:{}, ce:"", s:"", has:!!d};
   if (isObj(d)) {
     o.s = SHIFTS.includes(d.s) ? d.s : ""; o.ce = typeof d.ce === "string" ? d.ce : "";
     if (isObj(d.u)) for (const k in d.u) if (isObj(d.u[k])) o.u[k] = Object.assign({}, d.u[k]);
     if (isObj(d.ac)) o.ac = Object.assign({}, d.ac);
+    if (isObj(d.bv)) o.bv = Object.assign({}, d.bv);
     if (isObj(d.notes)) for (const k in d.notes) if (isObj(d.notes[k])) o.notes[k] = Object.assign({}, d.notes[k]);
   }
   for (const k in LP) { const x = LP[k]; if (x.id !== id) continue;
     if (x.k === "h") o.ce = x.v.ce;
     else if (x.k === "c") Object.assign(o.ac, x.v);
+    else if (x.k === "b") Object.assign(o.bv, x.v);
     else { const m = x.k === "u" ? o.u : o.notes; m[x.i] = Object.assign({}, m[x.i], x.v); } }
   return o;
 }
@@ -2729,7 +2746,7 @@ function lbAuto(date, p, unit, k){
 function lbSetPoint(date, p, unit){
   let d = date, q = p;
   for (let i = 0; i < LB_DAYS * 3; i++) { [d, q] = lbPrevOf(d, q); const e = lbPage(d, q, dcrOf(unit)).u[unit]; if (e && isNum(e.sp)) return e.sp; }
-  return groupOf(unit) === 0 ? 200 : groupOf(unit) === 1 ? 100 : null;      // as on the paper sheet (DCR 1); DCR 2 follows its last page
+  return groupOf(unit) === 0 ? 200 : 100;                        // as on the paper sheets
 }
 // {v, auto:Set, any}: a box typed here wins, an untouched one takes the reading; the three choices have their usual value
 function lbUnit(date, p, unit, page){
@@ -2740,7 +2757,8 @@ function lbUnit(date, p, unit, page){
   }
   const any = !!e || auto.size > 0;
   if (!(e && "sp" in e)) v.sp = lbSetPoint(date, p, unit);
-  v.so = e && LB_TXT[e.so] ? e.so : "ND"; v.rc = e && LB_TXT[e.rc] ? e.rc : "PS"; v.mg = lbMig(v.dp);
+  v.so = e && LB_TXT[e.so] ? e.so : "ND"; v.rc = e && LB_TXT[e.rc] ? e.rc : "PS"; 
+  if (dcrOf(unit) === 1 || !isNum(v.mg)) { v.mg = lbMig(v.dp); auto.add("mg"); }          // worked out: always in DCR 1, until typed in DCR 2
   return {v, auto, any, stored: !!e};
 }
 const lbNotes = (page, all) => Object.keys(page.notes).map(id => Object.assign({id}, page.notes[id]))
@@ -2750,8 +2768,7 @@ const lbShift = (date, p, page) => (page && page.s) || rotaShift(date, p);
 /* ---------- drawing ---------- */
 function lbSay(t, kind, id){ const el = $(id || "lb-msg"); el.textContent = t || ""; el.classList.toggle("good", kind === "good"); el.classList.toggle("note", kind === "note"); }
 function buildLb(){
-  const box = (k, u) => k === "mg" ? `<div class="lbox"><output id="lv-mg"></output><span class="u">${u}</span></div>`
-    : `<div class="lbox" id="lx-${k}"><input class="num-in" id="lv-${k}" data-lk="${k}" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next" aria-label="${esc(LB_NAME[k])}"><span class="u">${u}</span><span class="prev" id="lp-${k}"></span></div>`;
+  const box = (k, u) => `<div class="lbox" id="lx-${k}"><input class="num-in" id="lv-${k}" data-lk="${k}" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next" aria-label="${esc(LB_NAME[k])}"><span class="u">${u}</span><span class="prev" id="lp-${k}"></span></div>`;
   $("lb-rows").innerHTML = LB_ROWS.map(r => `<div class="lrow"><span class="lt">${esc(r.t)}</span>` +
     (r.c ? `<div class="seg sm" id="seg-lb${r.c}" role="group" aria-label="${esc(r.t)}"></div>` : `<div class="lboxes">${r.f.map(f => box(f[0], f[1])).join("")}</div>`) + `</div>`).join("");
   $("lb-acs").innerHTML = LB_AC.map(a => `<div class="acrow"><b>${a}</b><div class="seg sm num" id="seg-ac${a}" role="group" aria-label="Air Compressor ${a}"></div>` +
@@ -2788,18 +2805,23 @@ function renderLbForm(page, units, act, force){
   $("lb-count").textContent = done + "/" + units.length; $("lb-unit").textContent = unit;
   for (const k of LB_NUM) {
     const el = $("lv-" + k), typing = el === act && !force;
-    if (!typing && !LBAD.has("u|" + k)) setBox(el, fmt(e.v[k]));
-    el.classList.toggle("auto", e.auto.has(k)); el.classList.toggle("bad", LBAD.has("u|" + k));
+    if (!typing && !LBAD.has("u|" + k)) setBox(el, k === "mg" ? lbMg(e) : fmt(e.v[k]), k === "mg" && L2.dcr === 1);
+    el.classList.toggle("auto", e.auto.has(k) && (k !== "mg" || (L2.dcr === 2 && isNum(e.v.mg)))); el.classList.toggle("bad", LBAD.has("u|" + k));
     const was = pv.any ? pv.v[k] : null;
-    $("lp-" + k).textContent = isNum(was) ? fmt(was) : ""; $("lx-" + k).classList.toggle("far", k !== "sp" && isFar(e.v[k], was));
+    $("lp-" + k).textContent = isNum(was) ? (k === "mg" ? lbMg(pv) : fmt(was)) : ""; $("lx-" + k).classList.toggle("far", k !== "sp" && k !== "mg" && isFar(e.v[k], was));
   }
-  $("lv-mg").textContent = isNum(e.v.mg) ? e.v.mg.toFixed(3) : "";
   for (const r of LB_ROWS) if (r.c) seg("seg-lb" + r.c, r.o.map(o => ({k:o[0], t:o[1]})), e.v[r.c], "lbc");
   $("lb-next").textContent = units[units.length - 1] === unit ? "رجوع لأول مقطرة" : "المقطرة التالية";
 }
 function renderLbCommon(page, act, force){
+  const two = S.lb.dcr === 2;
+  $("seg-acD").parentNode.hidden = two;
   for (const a of LB_AC) seg("seg-ac" + a, ["IS", "SB", "NA"].map(k => ({k, t:LB_TXT[k]})), page.ac["s" + a] || "", "lbac");
-  seg("seg-lbdu", LB_AC.map(k => ({k, t:k})), page.ac.du || "", "lbdu");
+  // DCR 2: the four positions of the switch on the panel; DCR 1: written
+  $("seg-lbdu").hidden = !two; $("lc-du").hidden = two; $("lb-bvbox").hidden = !two;
+  seg("seg-lbdu", LB_DU.map(k => ({k, t:k})), page.ac.du || "", "lbdu");
+  if ($("lc-du") !== act || force) setBox($("lc-du"), typeof page.ac.du === "string" ? page.ac.du : "");
+  if (two) $("lb-bv").innerHTML = UNITS.map(u => { const x = LB_BV.includes(page.bv[u]) ? page.bv[u] : ""; return `<button type="button" class="unit${x === "IS" ? " done" : x ? " idle" : ""}" data-lbv="${u}"><span class="uname">${u}</span><span class="ustate">${x ? LB_TXT[x] : ""}</span></button>`; }).join("");
   for (const k of ["lA", "lB", "lC", "lD", "ip", "mq"]) { const el = $("lc-" + k), bad = LBAD.has("c|" + k); if ((el !== act || force) && !bad) setBox(el, fmt(page.ac[k])); el.classList.toggle("bad", bad); }
   $("lc-mu").value = UNITS.includes(page.ac.mu) ? page.ac.mu : "";
 }
@@ -2809,7 +2831,7 @@ function lbLines(date, p, dcr, page){
   const pair = (e, a, b) => [au(e, a), b === "ab" ? [[au(e, "sa")[0], au(e, "sb")[0]].some(Boolean) ? (au(e, "sa")[0] || "–") + "/" + (au(e, "sb")[0] || "–") : "", false] : au(e, b)];
   const one = (e, t) => [[e.any ? t : "", false]];
   const rows = [
-    ["Distillate production (T/Hr, MIGPD)", es.map(e => [au(e, "dp"), [isNum(e.v.mg) ? e.v.mg.toFixed(3) : "", e.auto.has("dp")]])],
+    ["Distillate production (T/Hr, MIGPD)", es.map(e => [au(e, "dp"), [lbMg(e), e.auto.has("dp") && e.auto.has("mg")]])],
     ["1st Stage / Last stage levels (mm)", es.map(e => pair(e, "l1", "l2"))],
     ["Make Up Flow (T/Hr) / Make Up C.V %", es.map(e => pair(e, "mk", "mc"))],
     ["Sea Water Flow (T/Hr) / Sea water C.V A/B %", es.map(e => pair(e, "sw", "ab"))],
@@ -2819,11 +2841,12 @@ function lbLines(date, p, dcr, page){
     ["Distiller Dump Control valve · Set Point", es.map(e => [au(e, "sp")])],
     ["Distiller Dump · Conductivity (µs/cm)", es.map(e => [au(e, "cd")])]
   ];
-  const a = page.ac, inS = s => LB_AC.filter(x => a["s" + x] === s).join(", ");
+  const a = page.ac, inS = s => lbAcs(dcr).filter(x => a["s" + x] === s).join(", ");
   const common = [
     ["Air Compressor", [["I/S", inS("IS")], ["S/B", inS("SB")], ["N/A", inS("NA")], ["Duty Selector", a.du || ""]].filter(x => x[1]).map(x => x[0] + ": " + x[1]).join("    ")],
-    ["Load (AMP)", LB_AC.filter(x => isNum(a["l" + x])).map(x => x + ": " + fmt(a["l" + x])).join("    ")],
+    ["Load (AMP)", lbAcs(dcr).filter(x => isNum(a["l" + x])).map(x => x + ": " + fmt(a["l" + x])).join("    ")],
     ["Instrument Air Pressure (BarA)", fmt(a.ip)],
+    ...(dcr === 2 ? [["BVP Service Distillers train A/B", UNITS], ["", UNITS.map(u => LB_TXT[page.bv[u]] || "")]] : []),
     ["Dist. For Station Make Up & Conductivity (µs/cm)", [a.mu || "", fmt(a.mq)].filter(Boolean).join("    ")]
   ];
   return {rows, common};
@@ -2833,7 +2856,8 @@ function renderLbTable(page, units){
   $("lb-tname").textContent = page.ce ? "Charge Eng: " + page.ce : "";
   $("lb-table").innerHTML = `<thead><tr><th class="c1">Description</th>` + units.map(u => `<th colspan="2" class="us">${u}</th>`).join("") + `</tr></thead><tbody>` +
     x.rows.map(r => `<tr><td class="c1">${esc(r[0])}</td>` + r[1].map(c => c.map((v, i) => `<td${c.length === 1 ? ' colspan="2"' : ""} class="${i ? "" : "us"}${v[1] ? " au" : ""}">${esc(v[0])}</td>`).join("")).join("") + `</tr>`).join("") +
-    x.common.map(r => `<tr><td class="c1">${esc(r[0])}</td><td class="us l" colspan="16" style="white-space:pre">${esc(r[1])}</td></tr>`).join("") + `</tbody>`;
+    x.common.map(r => Array.isArray(r[1]) ? `<tr><td class="c1">${esc(r[0])}</td>` + r[1].map((v, i) => `<td class="${i % 2 ? "" : "us"}">${esc(v)}</td>`).join("") + `</tr>`
+      : `<tr><td class="c1">${esc(r[0])}</td><td class="us l" colspan="16" style="white-space:pre">${esc(r[1])}</td></tr>`).join("") + `</tbody>`;
 }
 const lbGrow = t => { t.style.height = "auto"; t.style.height = Math.max(44, t.scrollHeight + 2) + "px"; };
 const lbWho = n => S.role === "admin" ? `<span class="by">${esc(accName(n.by))}${msOf(n.at) ? ' <span dir="ltr">' + hm(msOf(n.at)) + "</span>" : ""}${n.x ? " · انمسحت" : ""}</span>` : "";
@@ -2903,6 +2927,7 @@ async function lbDoSave(){
     const data = {date:x.date, month:monthOf(x.date), dcr:x.dcr, p:x.p, s:x.s, by:myAcct(), at:TS, w:{k:x.k, i:x.i}};
     if (x.k === "h") data.ce = v.ce;
     else if (x.k === "c") data.ac = v;
+    else if (x.k === "b") data.bv = v;
     else if (x.k === "u") {
       // the first time a distiller is written, its usual choices are written with it, as on the paper sheet
       if (S.lb.loaded && !(stored && isObj(stored.u) && isObj(stored.u[x.i]))) { const e = lbUnit(x.date, x.p, x.i).v; v = Object.assign({so:e.so, rc:e.rc, sp:e.sp}, v); }
@@ -2912,7 +2937,7 @@ async function lbDoSave(){
       if (!old && !String(v.t || "").trim()) continue;               // an empty new note waits for its text
       data.notes = {[x.i]: Object.assign(old ? {} : {u:"", h:"", t:"", o:nowMs()}, v, {by:myAcct(), at:TS})};
     }
-    const what = "Log Book " + (x.k === "u" ? x.i : x.k === "n" ? "(نوت)" : x.k === "c" ? "Common" : "Charge Eng.") + " (" + x.date + " " + x.p.toUpperCase() + ")";
+    const what = "Log Book " + (x.k === "u" ? x.i : x.k === "n" ? "(نوت)" : x.k === "c" ? "Common" : x.k === "b" ? "BVP" : "Charge Eng.") + " (" + x.date + " " + x.p.toUpperCase() + ")";
     const p = safeSet("lb", x.id, data, "lb|" + key);
     if (S.lb.key.startsWith(S.date)) S.lb.docs[x.id] = deepMerge(stored || {}, Object.assign({}, data, {at:nowMs()}));   // shown until the snapshot arrives
     delete LP[key];
@@ -2959,6 +2984,7 @@ function lbKept(d){
   const out = [];
   if (isObj(d.u)) for (const u in d.u) out.push({unit:u, v:d.u[u]});
   if (isObj(d.ac)) out.push({unit:"Common", v:d.ac});
+  if (isObj(d.bv)) out.push({unit:"BVP", v:d.bv});
   if ("ce" in d) out.push({unit:"Charge Eng.", v:{ce:d.ce}});
   if (isObj(d.notes)) for (const k in d.notes) { const n = d.notes[k]; if (isObj(n)) out.push({unit:n.u || "Note", v: n.h ? {h:n.h, t:n.t} : {t:n.t}}); }
   return out;
@@ -2987,7 +3013,8 @@ function printLb(){
     units.map(u => `<th colspan="2">${u}</th>`).join("") + `</tr></thead><tbody>` +
     x.rows.map(r => `<tr><td class="dsc">${esc(r[0])}</td>` + r[1].map(c => c.map((v, i) => `<td${c.length === 1 ? ' colspan="2"' : ""}${i ? "" : ' class="us"'}>${esc(v[0])}</td>`).join("")).join("") + `</tr>`).join("") +
     `<tr class="sep"><th class="dsc" colspan="17">Common</th></tr>` +
-    x.common.map(r => `<tr><td class="dsc">${esc(r[0])}</td><td class="dsc" colspan="16">${esc(r[1]).replace(/ {4}/g, " · ")}</td></tr>`).join("") + `</tbody></table>` + foot;
+    x.common.map(r => Array.isArray(r[1]) ? `<tr><td class="dsc">${esc(r[0])}</td>` + r[1].map((v, i) => `<td${i % 2 ? "" : ' class="us"'}>${esc(v)}</td>`).join("") + `</tr>`
+      : `<tr><td class="dsc">${esc(r[0])}</td><td class="dsc" colspan="16">${esc(r[1]).replace(/ {4}/g, " · ")}</td></tr>`).join("") + `</tbody></table>` + foot;
   const rows = []; for (const n of lbNotes(page)) lbWrap(n.t, 115).forEach((t, i) => rows.push([i ? "" : n.u || "", i ? "" : n.h || "", t]));
   for (let i = 0; i < Math.max(rows.length, 1); i += 25) {
     const part = rows.slice(i, i + 25); while (part.length < 12) part.push(["", "", ""]);
@@ -3012,15 +3039,19 @@ function wireLb(){
   on("lb-rows", "click", ev => { const k = hit(ev, "lbc"); if (!k) return; lbPut("u", S.lb.unit, {[k === "PS" || k === "DU" ? "rc" : "so"]: k}); renderLb(); });
   on("lb-rows", "keydown", ev => {
     if (ev.key !== "Enter" || !ev.target.dataset.lk) return; ev.preventDefault();
-    const i = LB_NUM.indexOf(ev.target.dataset.lk); if (i < LB_NUM.length - 1) { const n = $("lv-" + LB_NUM[i + 1]); n.focus(); n.select(); } else $("lb-next").focus();
+    const i = LB_NUM.indexOf(ev.target.dataset.lk); if (i < LB_NUM.length - 1) { const n = $("lv-" + LB_NUM[i + (LB_NUM[i + 1] === "mg" && S.lb.dcr === 1 ? 2 : 1)]); n.focus(); n.select(); } else $("lb-next").focus();
   });
-  on("lb-common", "input", ev => { const k = ev.target.dataset.lc; if (!k || k === "mu") return; num(ev.target, "c", k, v => lbPut("c", "ac", v)); renderLb(); });
+  on("lb-common", "input", ev => { const k = ev.target.dataset.lc; if (!k || k === "mu") return;
+    if (k === "du") { lbPut("c", "ac", {du: ev.target.value.slice(0, 12)}); return; }
+    num(ev.target, "c", k, v => lbPut("c", "ac", v)); renderLb(); });
   on("lc-mu", "change", ev => { lbPut("c", "ac", {mu: ev.target.value}); renderLb(); });
   on("lb-common", "click", ev => {
     const b = ev.target.closest("button[data-lbac],button[data-lbdu]"); if (!b) return;
     const ac = b.getAttribute("data-lbac"), k = ac ? "s" + b.parentNode.id.slice(-1) : "du", v = ac || b.getAttribute("data-lbdu");
     lbPut("c", "ac", {[k]: b.getAttribute("aria-pressed") === "true" ? "" : v}); renderLb();          // pressing it again clears it
   });
+  on("lb-bv", "click", ev => { const u = hit(ev, "lbv"); if (!u) return; const x = lbPage(S.date, S.lb.p, 2).bv[u] || ""; lbPut("b", "bv", {[u]: LB_BV[(LB_BV.indexOf(x) + 1) % LB_BV.length]}); renderLb(); });
+  on("lb-bvall", "click", () => { lbPut("b", "bv", Object.fromEntries(UNITS.map(u => [u, "IS"]))); renderLb(); });
   on("lb-add", "click", () => lbAddNote({}, true));
   on("lb-copyall", "click", () => { const x = lbBefore().find(y => y.live.length); if (x) lbCopy(x.src); });
   on("lb-feed", "click", ev => {
@@ -3953,7 +3984,7 @@ async function boot(){
 }
 // A new version on the site: the page reloads by itself when nothing is being typed or saved
 // (an app added to the iPhone home screen otherwise keeps the old page).
-const APP_V = "20261215a";
+const APP_V = "20261215b";
 async function checkVersion(){
   try {
     const v = (await (await fetch("version.txt?" + Date.now(), {cache: "no-store"})).text()).trim();

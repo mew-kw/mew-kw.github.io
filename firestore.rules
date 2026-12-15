@@ -284,7 +284,7 @@ service cloud.firestore {
     // ---------- Log Book: مستند لكل تاريخ وفترة وقسم، اسمه مثل 2026-12-05_m_1 ----------
     // الشفت يكتب صفحة فترته بس وهو على الدوام، ويقرا صفحات قسمه من اليوم لين 3 أيام قبل. المشرف يقرا ويعدل الكل.
     // محد يقدر يمسح صفحة أو نوت (حتى المشرف): النوت اللي تنمسح بالبرنامج تتعلم x بس، وتظل محفوظة.
-    // كل حفظ يغير جزء واحد، واسمه بـw: {k: u مقطرة | n نوت | c المشترك | h اسم المهندس, i: أي وحدة}.
+    // كل حفظ يغير جزء واحد، واسمه بـw: {k: u مقطرة | n نوت | c المشترك | b الـBVP (DCR 2 بس) | h اسم المهندس, i: أي وحدة}.
     function lbSeen(id) {
       let m = nowMin();
       let d = id[0:10];
@@ -295,8 +295,8 @@ service cloud.firestore {
     }
     function lbUnitOk(e) {
       return e is map
-        && e.keys().hasOnly(['dp', 'l1', 'l2', 'mk', 'mc', 'sw', 'sa', 'sb', 'bd', 'bc', 'sp', 'cd', 'so', 'rc'])
-        && lbN(e, 'dp') && lbN(e, 'l1') && lbN(e, 'l2') && lbN(e, 'mk') && lbN(e, 'mc') && lbN(e, 'sw')
+        && e.keys().hasOnly(['dp', 'mg', 'l1', 'l2', 'mk', 'mc', 'sw', 'sa', 'sb', 'bd', 'bc', 'sp', 'cd', 'so', 'rc'])
+        && lbN(e, 'dp') && lbN(e, 'mg') && lbN(e, 'l1') && lbN(e, 'l2') && lbN(e, 'mk') && lbN(e, 'mc') && lbN(e, 'sw')
         && lbN(e, 'sa') && lbN(e, 'sb') && lbN(e, 'bd') && lbN(e, 'bc') && lbN(e, 'sp') && lbN(e, 'cd')
         && e.get('so', 'ND') in ['ND', 'AB', 'BA']
         && e.get('rc', 'PS') in ['PS', 'DU'];
@@ -307,7 +307,7 @@ service cloud.firestore {
         && c.get('sA', '') in ['', 'IS', 'SB', 'NA'] && c.get('sB', '') in ['', 'IS', 'SB', 'NA']
         && c.get('sC', '') in ['', 'IS', 'SB', 'NA'] && c.get('sD', '') in ['', 'IS', 'SB', 'NA']
         && lbN(c, 'lA') && lbN(c, 'lB') && lbN(c, 'lC') && lbN(c, 'lD') && lbN(c, 'ip') && lbN(c, 'mq')
-        && c.get('du', '') in ['', 'A', 'B', 'C', 'D']
+        && c.get('du', '') is string && c.get('du', '').size() <= 12
         && (c.get('mu', '') == '' || c.mu in dcrUnits(1) || c.mu in dcrUnits(2));
     }
     function lbNoteOk(i, n) {
@@ -328,15 +328,17 @@ service cloud.firestore {
       return d.get('u', {}).diff(b.get('u', {})).affectedKeys().hasOnly(w.k == 'u' ? [w.i] : [])
         && d.get('notes', {}).diff(b.get('notes', {})).affectedKeys().hasOnly(w.k == 'n' ? [w.i] : [])
         && (w.k == 'c' || d.get('ac', {}) == b.get('ac', {}))
+        && (w.k == 'b' || d.get('bv', {}) == b.get('bv', {}))
         && (w.k == 'h' || d.get('ce', '') == b.get('ce', ''))
         && (w.k == 'u' ? (w.i in dcrUnits(d.dcr) && lbUnitOk(d.u[w.i]))
           : w.k == 'n' ? lbNoteOk(w.i, d.notes[w.i])
           : w.k == 'c' ? lbCommonOk(d.ac)
+          : w.k == 'b' ? (d.dcr == 2 && d.bv is map && d.bv.keys().hasOnly(dcrUnits(1).concat(dcrUnits(2))) && d.bv.values().hasOnly(['', 'IS', 'SB', 'NA']))
           : (w.k == 'h' && d.ce is string && d.ce.size() <= 60));
     }
     function lbValid(id, b) {
       let d = request.resource.data;
-      return d.keys().hasOnly(['date', 'month', 'dcr', 'p', 's', 'ce', 'u', 'ac', 'notes', 'by', 'at', 'w'])
+      return d.keys().hasOnly(['date', 'month', 'dcr', 'p', 's', 'ce', 'u', 'ac', 'bv', 'notes', 'by', 'at', 'w'])
         && d.keys().hasAll(['date', 'month', 'dcr', 'p', 's', 'by', 'at', 'w'])
         && dateOk(d)
         && d.dcr in [1, 2]
