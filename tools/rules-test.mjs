@@ -341,8 +341,43 @@ console.log("3) lb (Log Book)");
   await t("signed out: read", false, () => getDoc(doc(anon, "lb", lid)));
   await t("admin: search days", true, () => getDocs(query(collection(adm, "lb"), where("date", ">=", back(40)), where("date", "<=", date))));
   await t("admin: write an old page", true, () => mset(adm, "lb", back(20) + "_m_2", pg("n", "abcdefgh05", {notes: {abcdefgh05: note("old", {by: "admin"})}}, {date: back(20), month: back(20).slice(0, 7), dcr: 2, p: "m", s: "B", by: "admin"})));
+  // as restore.html writes them back
+  const old = back(9), rid = old + "_n_2", rs = {by: "admin", at: ST(), f: ST()};
+  const rp = (k, i, part) => mset(adm, "lb", rid, Object.assign({date: old, month: old.slice(0, 7), dcr: 2, p: "n", s: "B", by: "admin", at: ST(), w: {k, i}}, part));
+  await t("admin: restore BVP on a missing page", true, () => rp("b", "bv", {bv: {D1A: "IS", D3A: "SB"}, ac: rs}));
+  await t("admin: restore the common", true, () => rp("c", "ac", {ac: Object.assign({sA: "IS", lA: 120, du: "A"}, rs)}));
+  await t("admin: restore a distiller", true, () => rp("u", "D5A", {u: {D5A: Object.assign({l1: 1, so: "AB"}, rs)}}));
+  await t("admin: restore an end reading", true, () => rp("u2", "D5A", {u2: {D5A: Object.assign({l1: 5}, rs)}}));
+  await t("admin: restore a removed note", true, () => rp("n", "abcdefgh09", {notes: {abcdefgh09: Object.assign({u: "", h: "", t: "gone", o: 6, x: true}, rs)}}));
+  await t("admin: restore over an existing number", true, () => rp("u", "D5A", {u: {D5A: {l1: 9, by: "admin", at: ST()}}}));
   await t("admin: delete a page", false, () => deleteDoc(doc(adm, "lb", lid)));
   await t("shift: delete a page", false, () => deleteDoc(doc(s1, "lb", lid)));
+}
+
+/* ---------- 4) edit log ---------- */
+console.log("4) log");
+{
+  const pk = "man"[periodAt(m)], back = dayOf(m - 1440); let n = 0;
+  const row = (o = {}) => Object.assign({date, month, kind: "lb", unit: "D1A", slot: pk + "1", ch: [{k: "l1", a: 400, b: 410}, {k: "so", a: "ND", b: "AB"}], by: "1" + D, s: D.toUpperCase(), t0: ST(), at: ST()}, o);
+  const w = (db, o, id) => setDoc(doc(db, "log", id || "logtest-" + String(++n).padStart(6, "0")), row(o));
+  await t("shift: Log Book change", true, () => w(s1, {}, "logtest-keep01"));
+  await t("shift: same entry again", true, () => mset(s1, "log", "logtest-keep01", {ch: [{k: "l1", a: 400, b: 420}], at: ST()}));
+  await t("shift: common / notes change", true, () => w(s1, {unit: "DCR1", slot: pk}));
+  await t("2x: Log Book change", true, () => w(s2, {unit: "D8B", by: "2" + D, slot: pk + "2"}));
+  await t("shift: sheet change", true, () => w(s1, {kind: "sheet", slot: "0100", ch: [{k: "1", a: 1, b: 2}]}));
+  await t("shift: night change", true, () => w(s1, {kind: "night", slot: "", ch: [{k: "dp", a: 1, b: 2}]}));
+  await t("admin: an old day", true, () => w(adm, {by: "admin", s: "", date: back, month: back.slice(0, 7), unit: "DCR2", slot: "m1"}));
+  await t("off-duty account", false, () => w(off, {by: "1" + X}));
+  await t("shift: another day", false, () => w(s1, {date: back, month: back.slice(0, 7)}));
+  await t("shift: the other DCR's distiller", false, () => w(s1, {unit: "D5A"}));
+  await t("shift: the other DCR's common", false, () => w(s1, {unit: "DCR2"}));
+  await t("shift: under another name", false, () => w(s1, {by: "1" + X}));
+  await t("unknown kind", false, () => w(s1, {kind: "zz"}));
+  await t("Log Book time on a sheet change", false, () => w(s1, {kind: "sheet"}));
+  await t("sheet time on a Log Book change", false, () => w(s1, {slot: "0800"}));
+  await t("shift: read the log", false, () => getDoc(doc(s1, "log", "logtest-keep01")));
+  await t("admin: read the log", true, () => getDoc(doc(adm, "log", "logtest-keep01")));
+  await t("admin: delete from the log", false, () => deleteDoc(doc(adm, "log", "logtest-keep01")));
 }
 
 /* ---------- 2) who is in ---------- */
@@ -367,5 +402,22 @@ await t("admin seat", true, () => setDoc(doc(adm, "live", "ad_1"), {a: "admin", 
 await t("admin liveN", false, () => setDoc(doc(adm, "liveN", "ad_1"), {t: ST(), p: pn}));
 
 await env.cleanup();
+
+/* ---------- 5) the schedule goes on by itself, year after year ---------- */
+if (!process.env.REALTIME) {
+  console.log("5) schedule in the coming years");
+  const src = fs.readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
+  // [Kuwait day, the shift of M, A, N], written out from the five-day rotation (D A C B F on mornings from 2026-01-15)
+  for (const [day, on] of [["2026-12-31", "dfb"], ["2027-01-01", "adf"], ["2027-12-31", "dfb"], ["2028-02-29", "dfb"], ["2029-01-01", "cad"], ["2035-06-15", "bca"]]) {
+    for (const p of [0, 1, 2]) {
+      const mm = Date.parse(day + "T00:00:00Z") / 60000 + p * 480 + 60, who = on[p], not = on[(p + 1) % 3];
+      const e = await initializeTestEnvironment({projectId: "demo-rota", firestore: {rules: src.replace("return shiftMin(request.time.toMillis());", "return " + mm + ";")}});
+      const seat = a => setDoc(doc(e.authenticatedContext("u-1" + a, {email: "1" + a + DOM}).firestore(), "live", "d1_1"), {a: "1" + a, sid: "abcdefghijkl12", t: ST()});
+      await t(day + " " + "MAN"[p] + ": " + not.toUpperCase() + " is off", false, () => seat(not));
+      await t(day + " " + "MAN"[p] + ": " + who.toUpperCase() + " is on duty", true, () => seat(who));
+      await e.clearFirestore(); await e.cleanup();
+    }
+  }
+}
 console.log(`\n${pass} ok, ${fail} failed`);
 process.exit(fail ? 1 : 0);
