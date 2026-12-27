@@ -285,6 +285,15 @@ service cloud.firestore {
     // الشفت يكتب صفحة فترته بس وهو على الدوام، ويقرا صفحات قسمه من اليوم لين 3 أيام قبل. المشرف يقرا ويعدل الكل.
     // محد يقدر يمسح صفحة أو نوت (حتى المشرف): النوت اللي تنمسح بالبرنامج تتعلم x بس، وتظل محفوظة.
     // كل حفظ يغير جزء واحد، واسمه بـw: {k: u مقطرة | n نوت | c المشترك | b الـBVP (DCR 2 بس) | h اسم المهندس, i: أي وحدة}.
+    // القراءات مرتين بالشفت: u و ac و bv قراءة البداية، و u2 و ac2 و bv2 قراءة النهاية (w.k: u2 و c2 و b2).
+    // وقت الكتابة: at وقت السيرفر وقت الحفظ، و f أول مرة انكتبت (وقت السيرفر أو نفس القديم)، و by الحساب.
+    // بدون وقت مسموح بس إذا ما كان فيها وقت من قبل (النسخة القديمة من البرنامج). o = الجزء قبل التعديل
+    function lbStampOk(e, o) {
+      return e.get('at', null) == null
+        ? (o.get('at', null) == null && e.get('f', null) == null && e.get('by', null) == null)
+        : (e.at == request.time && e.get('by', '') == acct()
+          && (e.get('f', null) == request.time || e.get('f', null) == o.get('f', null)));
+    }
     function lbSeen(id) {
       let m = nowMin();
       let d = id[0:10];
@@ -293,27 +302,27 @@ service cloud.firestore {
     function lbN(v, k) {
       return v.get(k, 0) is number || v[k] == null;
     }
-    function lbUnitOk(e) {
-      return e is map
-        && e.keys().hasOnly(['dp', 'mg', 'l1', 'l2', 'mk', 'mc', 'sw', 'sa', 'sb', 'bd', 'bc', 'sp', 'cd', 'so', 'rc'])
+    function lbUnitOk(e, o) {
+      return e is map && lbStampOk(e, o)
+        && e.keys().hasOnly(['dp', 'mg', 'l1', 'l2', 'mk', 'mc', 'sw', 'sa', 'sb', 'bd', 'bc', 'sp', 'cd', 'so', 'rc', 'f', 'at', 'by'])
         && lbN(e, 'dp') && lbN(e, 'mg') && lbN(e, 'l1') && lbN(e, 'l2') && lbN(e, 'mk') && lbN(e, 'mc') && lbN(e, 'sw')
         && lbN(e, 'sa') && lbN(e, 'sb') && lbN(e, 'bd') && lbN(e, 'bc') && lbN(e, 'sp') && lbN(e, 'cd')
         && e.get('so', 'ND') in ['ND', 'AB', 'BA']
         && e.get('rc', 'PS') in ['PS', 'DU'];
     }
-    function lbCommonOk(c) {
-      return c is map
-        && c.keys().hasOnly(['sA', 'sB', 'sC', 'sD', 'lA', 'lB', 'lC', 'lD', 'du', 'ip', 'mu', 'mq'])
+    function lbCommonOk(c, o) {
+      return c is map && lbStampOk(c, o)
+        && c.keys().hasOnly(['sA', 'sB', 'sC', 'sD', 'lA', 'lB', 'lC', 'lD', 'du', 'ip', 'mu', 'mq', 'f', 'at', 'by'])
         && c.get('sA', '') in ['', 'IS', 'SB', 'NA'] && c.get('sB', '') in ['', 'IS', 'SB', 'NA']
         && c.get('sC', '') in ['', 'IS', 'SB', 'NA'] && c.get('sD', '') in ['', 'IS', 'SB', 'NA']
         && lbN(c, 'lA') && lbN(c, 'lB') && lbN(c, 'lC') && lbN(c, 'lD') && lbN(c, 'ip') && lbN(c, 'mq')
         && c.get('du', '') is string && c.get('du', '').size() <= 12
         && (c.get('mu', '') == '' || c.mu in dcrUnits(1) || c.mu in dcrUnits(2));
     }
-    function lbNoteOk(i, n) {
+    function lbNoteOk(i, n, o) {
       return i.matches('^[a-z0-9]{8,24}$')
         && n is map
-        && n.keys().hasOnly(['u', 'h', 't', 'o', 'by', 'at', 'x'])
+        && n.keys().hasOnly(['u', 'h', 't', 'o', 'by', 'at', 'x', 'f'])
         && n.keys().hasAll(['t', 'o', 'by', 'at'])
         && n.t is string && n.t.size() <= 2000
         && n.get('u', '') is string && n.get('u', '').size() <= 20
@@ -321,24 +330,38 @@ service cloud.firestore {
         && n.o is number
         && n.get('x', false) is bool
         && n.by == acct()
-        && n.at == request.time;
+        && n.at == request.time
+        && (n.get('f', null) == request.time || n.get('f', null) == o.get('f', null));
+    }
+    function lbBvOk(v) {
+      return v is map && v.keys().hasOnly(dcrUnits(1).concat(dcrUnits(2))) && v.values().hasOnly(['', 'IS', 'SB', 'NA']);
+    }
+    // المشترك ما تغير، أو (مع الـBVP بس) تغير وقته بس
+    function lbSame(c, o, stamp) {
+      return c == o || (stamp && c.diff(o).affectedKeys().hasOnly(['f', 'at', 'by']) && lbStampOk(c, o));
     }
     // الجزء اللي اسمه بـw بس هو اللي تغير، وشكله صحيح. b = الصفحة قبل التعديل
     function lbPartOk(d, b, w) {
       return d.get('u', {}).diff(b.get('u', {})).affectedKeys().hasOnly(w.k == 'u' ? [w.i] : [])
+        && d.get('u2', {}).diff(b.get('u2', {})).affectedKeys().hasOnly(w.k == 'u2' ? [w.i] : [])
         && d.get('notes', {}).diff(b.get('notes', {})).affectedKeys().hasOnly(w.k == 'n' ? [w.i] : [])
-        && (w.k == 'c' || d.get('ac', {}) == b.get('ac', {}))
+        && (w.k == 'c' || lbSame(d.get('ac', {}), b.get('ac', {}), w.k == 'b'))
+        && (w.k == 'c2' || lbSame(d.get('ac2', {}), b.get('ac2', {}), w.k == 'b2'))
         && (w.k == 'b' || d.get('bv', {}) == b.get('bv', {}))
+        && (w.k == 'b2' || d.get('bv2', {}) == b.get('bv2', {}))
         && (w.k == 'h' || d.get('ce', '') == b.get('ce', ''))
-        && (w.k == 'u' ? (w.i in dcrUnits(d.dcr) && lbUnitOk(d.u[w.i]))
-          : w.k == 'n' ? lbNoteOk(w.i, d.notes[w.i])
-          : w.k == 'c' ? lbCommonOk(d.ac)
-          : w.k == 'b' ? (d.dcr == 2 && d.bv is map && d.bv.keys().hasOnly(dcrUnits(1).concat(dcrUnits(2))) && d.bv.values().hasOnly(['', 'IS', 'SB', 'NA']))
+        && (w.k == 'u' ? (w.i in dcrUnits(d.dcr) && lbUnitOk(d.u[w.i], b.get('u', {}).get(w.i, {})))
+          : w.k == 'u2' ? (w.i in dcrUnits(d.dcr) && lbUnitOk(d.u2[w.i], b.get('u2', {}).get(w.i, {})))
+          : w.k == 'n' ? lbNoteOk(w.i, d.notes[w.i], b.get('notes', {}).get(w.i, {}))
+          : w.k == 'c' ? lbCommonOk(d.ac, b.get('ac', {}))
+          : w.k == 'c2' ? lbCommonOk(d.ac2, b.get('ac2', {}))
+          : w.k == 'b' ? (d.dcr == 2 && lbBvOk(d.bv))
+          : w.k == 'b2' ? (d.dcr == 2 && lbBvOk(d.bv2))
           : (w.k == 'h' && d.ce is string && d.ce.size() <= 60));
     }
     function lbValid(id, b) {
       let d = request.resource.data;
-      return d.keys().hasOnly(['date', 'month', 'dcr', 'p', 's', 'ce', 'u', 'ac', 'bv', 'notes', 'by', 'at', 'w'])
+      return d.keys().hasOnly(['date', 'month', 'dcr', 'p', 's', 'ce', 'u', 'ac', 'bv', 'u2', 'ac2', 'bv2', 'notes', 'by', 'at', 'w'])
         && d.keys().hasAll(['date', 'month', 'dcr', 'p', 's', 'by', 'at', 'w'])
         && dateOk(d)
         && d.dcr in [1, 2]
