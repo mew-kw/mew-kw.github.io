@@ -10,7 +10,7 @@
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js" crossorigin>
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js" crossorigin>
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.0.0/firebase-app-check.js" crossorigin>
-<link rel="modulepreload" href="distiller.js?v=20261202a">
+<link rel="modulepreload" href="distiller.js?v=20261208b">
 <link rel="preconnect" href="https://firestore.googleapis.com">
 <link rel="preconnect" href="https://identitytoolkit.googleapis.com">
 <link rel="preconnect" href="https://securetoken.googleapis.com">
@@ -313,6 +313,7 @@ form.ro .num-in{background:transparent;border-style:dashed}
 .srow .num-in{width:96px;height:38px;background:var(--surface)}
 @media (max-width:980px){ .supgrid{grid-template-columns:1fr 1fr} .calc{grid-template-columns:repeat(3,minmax(0,1fr))} }
 @media (min-width:980px){ .nrows{grid-template-columns:1fr 1fr} }
+@media (max-width:760px){ body[data-role="admin"] .tabs{flex-wrap:wrap;overflow:hidden} body[data-role="admin"] .tabs button{flex:1 1 auto;min-height:42px} }
 @media (max-width:760px){ .tabs button{min-width:0;padding:0 6px;font-size:.875rem} .calc{grid-template-columns:1fr 1fr} }
 @media (max-width:420px){ .supgrid{grid-template-columns:1fr} }
 /* a number far from the reading before it: coloured, no message */
@@ -626,7 +627,7 @@ form.ro .num-in{background:transparent;border-style:dashed}
       <div class="card" id="lb-form">
         <div class="cardhead"><h2>القراءات · <span id="lb-unit" dir="ltr" style="font-family:var(--font-num)">D1A</span></h2><span class="count" id="lb-count" dir="ltr"></span></div>
         <div class="dcrs" id="lb-units" dir="ltr" style="grid-template-columns:1fr"></div>
-        <p class="hint">الرقم الملون انتقل لحاله من القراءات العادية، وتقدر تعدله. الرقم الرمادي تحت الخانة هو القراءة اللي قبلها.</p>
+        <p class="hint">الرقم الملون انتقل لحاله من القراءات العادية، وتقدر تعدله. المقطرة تاخذ ✓ إذا عبيت الليفلات ونسب الـC.V. الرقم الرمادي تحت الخانة هو القراءة اللي قبلها.</p>
         <p class="hint" id="lb-utime"></p>
         <div class="lrows" id="lb-rows" dir="ltr"></div>
         <div class="actions">
@@ -768,7 +769,7 @@ form.ro .num-in{background:transparent;border-style:dashed}
         <div class="charts" id="charts" dir="ltr"></div>
       </div>
       <div class="card" id="rotacard" hidden>
-        <div class="cardhead"><h2>جدول الشفتات</h2><p class="hint">من جدول 2026: M من 7:00 إلى 15:00، A من 15:00 إلى 23:00، N من 23:00 إلى 7:00. كل شفت يدخل ويسجل بوقت دوامه بس.</p></div>
+        <div class="cardhead"><h2>جدول الشفتات</h2><p class="hint">الدورة 5 أيام وتتكرر لحالها، وكل سنة تكمل على اللي قبلها. M من 7:00 إلى 15:00، A من 15:00 إلى 23:00، N من 23:00 إلى 7:00. كل شفت يدخل ويسجل بوقت دوامه بس.</p></div>
         <div class="scroller"><table class="week" id="rota"></table></div>
       </div>
     </section>
@@ -881,7 +882,7 @@ const S = {
   view:"entry", date:"", shift:null, slot:"0800", unit:"D1A", group:0, role:null, dcr:1, acc:"A", accDcr:1, loginMsg:"", fatal:"", ended:false,
   cfg:{exported:"", nightFrom:null, nightTo:null, lastBackup:null}, monthly:"", pw:{acc:"A", dcr:1},
   night:{docs:{}, loaded:false, unit:"D1A", dirty:false, swiDirty:false, saving:false, rev:0, key:"", filledFor:""},
-  sup:{docs:{}, dcr:1}, lb:{docs:{}, key:"", loaded:false, failed:false, r:1, p:"m", dcr:1, unit:"D1A", fresh:[], saving:false}, prevDay:{date:"", docs:{}}, nightY:{date:"", docs:{}},
+  sup:{docs:{}, dcr:1}, lb:{docs:{}, key:"", loaded:false, failed:false, r:1, p:"m", dcr:1, unit:"D1A", fresh:[], saving:false, sheets:{}}, prevDay:{date:"", docs:{}}, nightY:{date:"", docs:{}},
   arch:{year:0, meta:{}, loaded:false, open:"", data:null, src:"", live:null, busy:false},
   log:{mode:"date", rows:[], busy:false},
   ctx:{cur:"", period:"", date:""},
@@ -949,7 +950,7 @@ async function skewFromHttp(){
 
 /* ---------- clock: which period is on, and which sheet it belongs to ---------- */
 const ORDER = ["m","a","n"];
-// Shift schedule 2026 (Doha West): M 07:00–15:00, A 15:00–23:00, N 23:00–07:00.
+// Shift schedule (Doha West), the same five-day rotation every year without an end: M 07:00–15:00, A 15:00–23:00, N 23:00–07:00.
 const STARTS = {m:7, a:15, n:23};
 const RANGE = {m:"07:00–15:00", a:"15:00–23:00", n:"23:00–07:00"};
 // Five-day rotation (M, A, N, OFF, OFF) counted from 15-01-2026; the night shift of a day starts at 23:00 that day.
@@ -968,7 +969,15 @@ function clock(now){
   return {d, mins, cur, since};
 }
 // who is on duty now, in which period, and on which sheet that period is written
-function duty(now){ const c = clock(now), day = sheetDateFor(c.cur, c); return {c, day, period:c.cur, shift: rotaShift(day, c.cur)}; }
+function dutyNow(now){ const c = clock(now), day = sheetDateFor(c.cur, c); return {c, day, period:c.cur, shift: rotaShift(day, c.cur)}; }
+// A signed-in shift has 8 minutes after its duty to finish writing: until then its own period still counts as the
+// one on duty (grace). firestore.rules take a shift's writes until 10 minutes after its duty.
+const GRACE_MIN = 8;
+function duty(){
+  const d = dutyNow();
+  if (S.role === "shift" && S.shift && d.shift !== S.shift) { const e = dutyNow(nowMs() - GRACE_MIN * 60000); if (e.shift === S.shift) { e.grace = true; return e; } }
+  return d;
+}
 const offDuty = (sh, d) => "مو وقت دوام شفت " + sh + " الحين. على الدوام: شفت " + d.shift + " (" + d.period.toUpperCase() + " " + RANGE[d.period] + ").";
 // The sheet's day starts with the morning shift. A night reading written after the morning
 // shift has started still belongs to yesterday's sheet.
@@ -1013,7 +1022,7 @@ function toast(t){ const el = $("toast"); el.textContent = t; el.classList.add("
 function lmsg(t){ $("lmsg").textContent = t || ""; }
 function errText(err){
   const c = (err && err.code) || "";
-  if (c === "permission-denied" || c === "unauthenticated") return S.role === "shift" ? "الحفظ مرفوض: التسجيل بوقت دوام شفتك بس. إذا الوقت صح، تأكد إن ساعة الجهاز مضبوطة." : "قاعدة البيانات رفضت الحفظ لهالحساب.";
+  if (c === "permission-denied" || c === "unauthenticated") return S.role === "shift" ? "الحفظ مرفوض: وقت دوام شفتك أو وقت هالقراءة خلص، أو فيها خانة مو صحيحة." : "قاعدة البيانات رفضت الحفظ لهالحساب.";
   if (c === "resource-exhausted") return "الحفظ مشغول الحين. انطر شوي وجرّب مرة ثانية.";
   return "ما انحفظت، يمكن النت قاطع. جرّب مرة ثانية.";
 }
@@ -1195,8 +1204,8 @@ function renderMatrix(){
   let h = `<thead><tr><th rowspan="2" class="uh">Unit</th>` + PERIODS.map(p => `<th colspan="2" class="ph">${p.ar}</th>`).join("") +
     `</tr><tr>` + SLOTS.map(s => `<th>${SLOT_LABEL[s]}</th>`).join("") + `</tr></thead><tbody>`;
   const vu = visibleUnits(), hl = S.role === "shift";
-  const adm = S.role === "admin";
-  $("mxhint").innerHTML = hl ? `<span class="key"></span>الأخضر هو اللي تقدر تسجله وتعدله الحين. الباقي للعرض بس.` : "الحرف هو الشفت اللي سجل وتحته وقت التسجيل (البرتقالي متأخر أكثر من ساعة). صف \"حفظ\" يبين متى ضغط الشفت حفظ.";
+  const adm = S.role === "admin", stamps = adm && Object.keys(S.stamps).length > 0;
+  $("mxhint").innerHTML = hl ? `<span class="key"></span>الأخضر هو اللي تقدر تسجله وتعدله الحين. الباقي للعرض بس.` : "الحرف هو الشفت اللي سجل وتحته وقت التسجيل (البرتقالي متأخر أكثر من ساعة)." + (stamps ? " صف \"حفظ\" من أيام الزر القديم: متى ضغطه الشفت." : "");
   vu.forEach(u => {
     const i = UNITS.indexOf(u);
     h += `<tr class="${i === 8 && vu.length > 8 ? "dcr2" : (i % 4 === 0 ? "gs" : "")}"><th scope="row" class="uh">${u}</th>` + SLOTS.map(sl => {
@@ -1205,7 +1214,7 @@ function renderMatrix(){
       const tm = adm && first ? `<span class="tm${isLate(S.date, sl, first) ? " late" : ""}" dir="ltr">${hm(first)}</span>` : "";
       return `<td${hl && canEdit(u, sl) ? ' class="mine"' : ""}><button type="button" class="cell" data-unit="${u}" data-slot="${sl}" aria-label="${esc(label)}">${e ? chip(e) + tm : `<span class="dot"></span>`}</button></td>`;
     }).join("") + `</tr>`;
-    if (adm && (i === 7 || i === 15)) {
+    if (stamps && (i === 7 || i === 15)) {
       const dcr = i === 7 ? 1 : 2;
       h += `<tr class="stamp"><th scope="row" class="uh">حفظ</th>` + SLOTS.map(sl => {
         const st = S.stamps[dcr + "|" + sl] || [];
@@ -1366,10 +1375,18 @@ function chartTip(ev){
 
 /* ---------- the last half hour of a shift: what is still empty ---------- */
 const PERIOD_MIN = 480;
+// this shift's own Log Book page, followed only for the reminder (the Log Book tab has its own listeners)
+const LBM = {id:"", doc:undefined, loaded:false, off:null};
+function lbmStop(){ if (LBM.off) { try { LBM.off(); } catch (e) {} } LBM.id = ""; LBM.doc = undefined; LBM.loaded = false; LBM.off = null; }
+function lbmWatch(id){
+  if (LBM.id === id || !db) return;
+  lbmStop(); LBM.id = id;
+  LBM.off = FB.onSnapshot(FB.doc(db, "lb", id), snap => { if (LBM.id !== id) return; LBM.doc = snap.exists() ? snap.data({serverTimestamps:"estimate"}) : undefined; LBM.loaded = true; renderMissing(); }, () => {});
+}
 function renderMissing(){
   const el = $("missing");
   if (S.role !== "shift" || !S.loaded || !S.date) { el.hidden = true; return; }
-  const d = duty(), left = PERIOD_MIN - d.c.since;
+  const d = duty(), left = PERIOD_MIN - d.c.since;          // in the 8 minutes after duty: what is left of them
   if (d.shift !== S.shift || left > 30 || left <= 0 || S.date !== d.day) { el.hidden = true; return; }
   const units = DCR_UNITS[S.dcr - 1], slots = PERIODS.find(p => p.k === d.period).slots;
   const lines = slots.map(sl => ({k: sl, t: SLOT_LABEL[sl], us: units.filter(u => !entryOf(u, sl))})).filter(x => x.us.length);
@@ -1377,19 +1394,32 @@ function renderMissing(){
     const nu = units.filter(u => !nightFilled(nightEntry(u)));
     if (nu.length) lines.push({k: "night", t: "Night", us: nu});
   }
+  lbmWatch(lbId(S.date, d.period, S.dcr));
+  if (LBM.loaded) {
+    const page = lbPage(S.date, d.period, S.dcr);
+    for (const r of [1, 2]) { const us = units.filter(u => !lbTimes(S.date, d.period, u, r, page).full); if (us.length) lines.push({k: "lb" + r, t: "Log Book " + r, us}); }
+  }
+  const upto = d.grace ? "المهلة" : "الدوام";
   const mins = left + (left >= 3 && left <= 10 ? " دقايق" : " دقيقة");
   el.classList.toggle("allok", !lines.length);
   el.innerHTML = lines.length
-    ? `<h2>باقي ${mins} على نهاية الدوام. اللي ما انعبى:</h2>` +
+    ? `<h2>باقي ${mins} على نهاية ${upto}. اللي ما انعبى:</h2>` +
       lines.map(x => `<div class="mline"><span class="ml" dir="ltr">${x.t}</span>` + x.us.map(u => `<button type="button" data-munit="${u}" data-mslot="${x.k}" dir="ltr">${u}</button>`).join("") + `</div>`).join("") +
-      `<p class="hint">المقطرة الواقفة تنترك فاضية. اضغط المقطرة تروح لها.</p>`
-    : `<h2>باقي ${mins} على نهاية الدوام. كل قراءات فترتك انعبت ✓</h2>`;
+      `<p class="hint">Log Book 1 قراءة بداية الشفت و 2 نهايته. المقطرة الواقفة تنترك فاضية. اضغط المقطرة تروح لها.</p>`
+    : `<h2>باقي ${mins} على نهاية ${upto}. ${LBM.loaded ? "كل قراءات فترتك واللوق بوك انعبوا ✓" : "كل قراءات فترتك انعبت ✓"}</h2>`;
   el.hidden = false;
 }
 async function onMissing(ev){
   const b = ev.target.closest("button[data-munit]"); if (!b) return;
   const u = b.getAttribute("data-munit"), sl = b.getAttribute("data-mslot");
   if (sl === "night") { await setView("night"); if (S.view === "night") { await pickNightUnit(u); window.scrollTo({top: $("n-form").offsetTop - 70}); } return; }
+  if (/^lb/.test(sl)) {
+    if (S.view !== "lb") await setView("lb"); else if (!(await lbLeave())) return;
+    if (S.view !== "lb") return;
+    const d = duty(); if (S.date !== d.day) await pickDate(d.day);
+    S.lb.p = d.period; S.lb.r = Number(sl[2]); S.lb.unit = u; renderLb(true);
+    window.scrollTo({top: $("lb-form").offsetTop - 70}); return;
+  }
   if (S.view === "entry" && (u !== S.unit || sl !== S.slot) && !(await leave())) return;
   if (S.view !== "entry") { await setView("entry"); if (S.view !== "entry") return; }
   S.unit = u; S.group = groupOf(u); S.slot = sl; ls("dcr.unit", u);
@@ -1805,6 +1835,7 @@ function renderNotice(){
   else if (S.failed) { t = "ما قدرنا نجيب القراءات. حدّث الصفحة وجرّب مرة ثانية."; kind = "bad"; }
   else if (S.flushing) t = "يرفع القراءات قبل الخروج… لا تسكر الصفحة.";
   else if (S.ended) t = "خلص وقت دوام شفتك. بنطلعك من الحساب أول ما ترتفع كل القراءات، فلا تسكر الصفحة.";
+  else if (S.grace && !S.outHeld) t = "خلص وقت دوامك. عندك لين الساعة " + S.grace + " تكمّل اللي تكتبه، وبعدها البرنامج يطلع من الحساب لحاله.";
   else if (S.outHeld) { t = "في قراءات ما ارتفعت للحين، فما طلعناك من الحساب. لا تسكر الصفحة وتأكد من النت، وجرّب الخروج مرة ثانية."; kind = "bad"; }
   else if (S.stale) t = "ما في نت الحين. اللي تسجله ينحفظ على الجهاز ويرتفع أول ما يرجع الاتصال. لو تسكرت، يرتفع أول ما تفتح البرنامج مرة ثانية.";
   el.hidden = !t; el.textContent = t; el.dataset.kind = kind;
@@ -1814,15 +1845,15 @@ function fatal(t){ S.fatal = t; $("loading").hidden = true; renderNotice(); }
 /* ---------- data ---------- */
 let unsub = null, unsubCfg = null, unsubSt = null, unsubN = null, unsubSup = null, staleT = 0;
 function stopData(){
-  stopLb(); for (const k in LP) delete LP[k]; lbOpen = {};
+  stopLb(); lbmStop(); for (const k in LP) delete LP[k]; for (const k in LBLOG) delete LBLOG[k]; for (const k in supPend) { clearTimeout(supPend[k].timer); delete supPend[k]; } lbOpen = {};
   for (const u of [unsub, unsubCfg, unsubSt, unsubN, unsubSup]) { if (u) { try { u(); } catch (e) {} } }
   unsub = null; unsubCfg = null; unsubSt = null; unsubN = null; unsubSup = null; clearTimeout(staleT); staleT = 0;
   S.night.docs = {}; S.night.loaded = false; S.night.dirty = false; S.night.swiDirty = false; S.sup.docs = {};
   S.cfgLoaded = false; S.arch = {year:0, meta:{}, loaded:false, open:"", data:null, src:"", live:null, busy:false}; S.log.rows = [];
   S.prevDay = {date:"", docs:{}}; S.nightY = {date:"", docs:{}}; CH.month = ""; CH.byDate = {}; CH.loaded = false;
-  S.docs = {}; S.stamps = {}; S.loaded = false; S.stale = false; S.failed = ""; S.ended = false; S.outHeld = false; S.week = {key:"", by:{}}; S.monthly = ""; monthlyFor = ""; S.rejected = null;
+  S.docs = {}; S.stamps = {}; S.loaded = false; S.stale = false; S.failed = ""; S.ended = false; S.grace = ""; S.outHeld = false; S.week = {key:"", by:{}}; S.monthly = ""; monthlyFor = ""; S.rejected = null;
 }
-// The times a shift pressed "حفظ" on its last distiller. Only the admin can read them.
+// Older days only: the times a shift pressed the "حفظ" button that was removed. Only the admin can read them.
 function subscribeStamps(){
   if (unsubSt) { try { unsubSt(); } catch (e) {} unsubSt = null; }
   S.stamps = {};
@@ -2157,7 +2188,7 @@ function onKeptFile(){
 
 /* ---------- autosave ---------- */
 // Readings are stored right away: a moment after typing stops, when a box is left, and before moving
-// to another distiller, time or day. The "حفظ" button on the last distiller only records when the shift finished.
+// to another distiller, time or day. There is no save button.
 const AUTO_NOTE = "الحفظ تلقائي";
 // Only the boxes that changed since the form opened (or since they were last sent) are written. Two people
 // filling the same distiller and time on two devices then never write an empty box over each other's numbers.
@@ -2288,6 +2319,7 @@ async function pickDate(d, force){
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { renderDate(); return; }
   if (d === S.date) return;
   if (S.view === "lb" && S.role === "shift" && !lbMaySee(d)) { toast(d > lbToday() ? "هالتاريخ ما بدا للحين." : "الشفت يشوف اللوق بوك لين " + LB_DAYS + " أيام قبل بس."); renderDate(); return; }
+  if (S.view === "sup" && !supLeave()) { renderDate(); return; }
   if (!force && (!(await leave()) || !(await nightLeave()) || !(await lbLeave()))) { renderDate(); return; }
   S.date = d; S.form.dirty = false; S.form.swtDirty = false; stat(AUTO_NOTE, "note");
   autoShift(); renderDate(); renderSegs(); subscribe();
@@ -2299,7 +2331,9 @@ async function pickDate(d, force){
 function applyClock(force){
   if (S.role !== "shift") return;
   const d = duty(), c = d.c;
-  if (d.shift !== S.shift) { endShift(); return; }
+  if (d.shift !== S.shift) { S.grace = ""; endShift(); return; }
+  const g = d.grace ? minTxt((STARTS[d.period] * 60 + PERIOD_MIN + GRACE_MIN) % 1440) : "";
+  if (g !== S.grace) { S.grace = g; renderNotice(); }
   const period = d.period, date = d.day;
   const moved = period !== S.ctx.period || date !== S.ctx.date;
   const busy = S.form.dirty || S.form.swtDirty || S.form.saving || S.night.dirty || S.night.swiDirty || S.night.saving || lbBusy();
@@ -2327,12 +2361,13 @@ async function endShift(){
   try {
     S.ended = true; renderNotice();
     if (S.stale) return;                                     // offline: wait, so nothing waiting to upload is lost (tried again every 30 s)
-    await signOutNow("خلص وقت دوام شفت " + S.shift + ". " + offDuty(S.shift, duty()).split(". ")[1]);
+    await signOutNow("خلص وقت دوام شفت " + S.shift + ". " + offDuty(S.shift, dutyNow()).split(". ")[1]);
   } finally { ending = false; }
 }
 const VIEWS = ["entry", "night", "lb", "review", "sup", "arch", "log"];
 async function setView(v){
   if ((v === "sup" || v === "arch" || v === "log") && S.role !== "admin") v = "review";
+  if (v !== S.view && S.view === "sup" && !supLeave()) return;
   if (v !== S.view && S.view === "night" && !(await nightLeave())) return;
   if (v !== S.view && S.view === "entry" && !(await leave())) return;
   if (v !== S.view && S.view === "lb" && !(await lbLeave())) return;
@@ -2369,7 +2404,7 @@ function nightWin(){
   return nightWinOk(w.from, w.to) ? w : {from: NIGHT_DEF.from, to: NIGHT_DEF.to};
 }
 function nightOpenNow(){
-  const w = nightWin(), x = dayOff(clock().mins), f = dayOff(w.from), t = dayOff(w.to) || 1440;
+  const w = nightWin(), x = dayOff((S.role === "shift" ? duty().c : clock()).mins), f = dayOff(w.from), t = dayOff(w.to) || 1440;
   return f < t && x >= f && x < t;
 }
 function canEditNight(unit){
@@ -2691,7 +2726,7 @@ const lbMg = e => !isNum(e.v.mg) ? "" : e.auto.has("mg") ? e.v.mg.toFixed(3) : f
 const lbMig = v => isNum(v) ? v * 220 * 24 / 1e6 : null;         // as in the Word sheet: 220 × 24 × T/Hr ÷ 1,000,000
 const lbId = (date, p, dcr) => date + "_" + p + "_" + dcr;
 const lbToday = () => duty().day;
-const lbMaySee = d => S.role === "admin" || (d <= lbToday() && d >= addDays(lbToday(), -LB_DAYS));
+const lbMaySee = d => S.role === "admin" || (d <= lbToday() && d >= addDays(dutyNow().day, -LB_DAYS));
 const lbPrevOf = (date, p) => p === "m" ? [addDays(date, -1), "n"] : [date, p === "a" ? "m" : "a"];
 let unsubLb = null, lbT = 0, lbSaving = null;
 const LP = {}, LBAD = new Set();                                  // LP: changes not sent yet, by page and part; LBAD: boxes that are not numbers
@@ -2703,13 +2738,25 @@ function canEditLb(){
   const d = duty();
   return d.shift === S.shift && d.day === S.date && d.period === S.lb.p && S.lb.dcr === S.dcr;
 }
-function stopLb(){ if (unsubLb) { try { unsubLb(); } catch (e) {} unsubLb = null; } S.lb.docs = {}; S.lb.key = ""; S.lb.loaded = false; S.lb.failed = false; S.lb.fresh = []; LBAD.clear(); }
+function stopLb(){ if (unsubLb) { try { unsubLb(); } catch (e) {} unsubLb = null; } S.lb.docs = {}; S.lb.key = ""; S.lb.loaded = false; S.lb.failed = false; S.lb.fresh = []; S.lb.sheets = {}; LBAD.clear(); }
+// The regular readings of the days before yesterday that are in the list (yesterday's are in S.prevDay).
+async function loadLbSheets(date, key){
+  for (let i = 2; i <= LB_DAYS; i++) {
+    const day = addDays(date, -i); if (S.lb.sheets[day] || !lbMaySee(day)) continue;
+    try {
+      const snap = await getDay("sheets", day), docs = {}; if (S.lb.key !== key) return;
+      snap.forEach(d => { const x = d.data(); if (x && Number.isInteger(x.g) && x.g >= 0 && x.g < GROUPS.length) docs[x.g] = x; });
+      S.lb.sheets[day] = docs; if (S.view === "lb") renderLb();
+    } catch (e) {}
+  }
+}
 // The day shown and the three before it. A shift asks for its pages by name (it may not search), the admin for the days.
 function subscribeLb(){
   stopLb();
   if (!db || !S.role || !S.date) return;
   const date = S.date, key = S.lb.key = date + "|" + S.role;
   const draw = () => { if (S.view === "lb") renderLb(); };
+  loadLbSheets(date, key);
   const bad = () => { if (S.lb.key !== key) return; S.lb.loaded = true; S.lb.failed = true; if (S.view === "lb") renderLb(); };
   if (S.role === "admin") {
     unsubLb = FB.onSnapshot(FB.query(FB.collection(db, "lb"), FB.where("date", ">=", addDays(date, -LB_DAYS)), FB.where("date", "<=", date)), snap => {
@@ -2747,7 +2794,7 @@ function openLb(){
 
 /* what a page holds: the stored values, with what is typed and not sent yet on top */
 function lbPage(date, p, dcr){
-  const id = lbId(date, p, dcr), d = S.lb.docs[id], o = {u:{}, ac:{}, bv:{}, u2:{}, ac2:{}, bv2:{}, notes:{}, ce:"", s:"", has:!!d};
+  const id = lbId(date, p, dcr), d = S.lb.docs[id] || (LBM.id === id ? LBM.doc : undefined), o = {u:{}, ac:{}, bv:{}, u2:{}, ac2:{}, bv2:{}, notes:{}, ce:"", s:"", has:!!d};
   if (isObj(d)) {
     o.s = SHIFTS.includes(d.s) ? d.s : ""; o.ce = typeof d.ce === "string" ? d.ce : "";
     for (const f of ["u", "u2"]) if (isObj(d[f])) for (const k in d[f]) if (isObj(d[f][k])) o[f][k] = Object.assign({}, d[f][k]);
@@ -2763,18 +2810,21 @@ function lbPage(date, p, dcr){
 // the regular reading behind each of the two: the period's first time for the start, its second for the end
 const lbSlot = (p, r) => PERIODS.find(x => x.k === p).slots[r - 1];
 function lbLog(date, p, unit, r){
-  const docs = date === S.date ? S.docs : (S.prevDay.date === date ? S.prevDay.docs : null);
+  const docs = date === S.date ? S.docs : (S.prevDay.date === date ? S.prevDay.docs : S.lb.sheets[date]);
   return docs ? entryIn(docs, unit, lbSlot(p, r)) : null;
 }
 function lbAuto(date, p, unit, k, r){
   if (!LB_AUTO[k]) return null;
   const e = lbLog(date, p, unit, r); return e && isNum(e.v[LB_AUTO[k]]) ? e.v[LB_AUTO[k]] : null;
 }
-// when a distiller's reading was written: its own time, or the regular reading's when the numbers came from there
+// when a distiller's reading was written: its own time, or the regular reading's (reg) when the numbers came from there
+// has: written in the Log Book itself; full: with the boxes the regular readings do not have (levels and valves; A or B is
+// enough for the sea water valves); reg: only the regular reading's numbers are there, so the Log Book is not written yet
+const lbFull = e => ["l1","l2","mc","bc"].every(k => isNum(e[k])) && (isNum(e.sa) || isNum(e.sb));
 function lbTimes(date, p, unit, r, page){
-  const e = lbRd(page, r).u[unit]; if (e) return {has:true, f:msOf(e.f), at:msOf(e.at), by:e.by || ""};
-  const g = lbLog(date, p, unit, r); if (!g || !Object.values(LB_AUTO).some(i => isNum(g.v[i]))) return {has:false, f:null, at:null, by:""};
-  return {has:true, f:g.f, at:g.at, by:g.by || ""};
+  const e = lbRd(page, r).u[unit]; if (e) return {has:true, full:lbFull(e), reg:false, f:msOf(e.f), at:msOf(e.at), by:e.by || ""};
+  const g = lbLog(date, p, unit, r); if (!g || !Object.values(LB_AUTO).some(i => isNum(g.v[i]))) return {has:false, full:false, reg:false, f:null, at:null, by:""};
+  return {has:false, full:false, reg:true, f:g.f, at:g.at, by:g.by || ""};
 }
 // "07:12", with the day in front when it was not written during that shift
 function lbClock(ms, date, p){
@@ -2790,12 +2840,12 @@ const lbWhenEn = w => !w ? "" : w.a + (w.b ? " (ed. " + w.b + ")" : "");
 const lbWhenAr = w => !w ? "" : `انكتبت <bdi dir="ltr">${esc(w.a)}</bdi>` + (w.b ? ` · آخر تعديل <bdi dir="ltr">${esc(w.b)}</bdi>` : "");
 // one reading of a page as a whole: how many distillers, first and last time
 function lbSum(date, p, dcr, r, page){
-  const us = DCR_UNITS[dcr - 1], ts = us.map(u => lbTimes(date, p, u, r, page)).filter(t => t.has), n = ts.length, ac = lbRd(page, r).ac;
+  const us = DCR_UNITS[dcr - 1], all = us.map(u => lbTimes(date, p, u, r, page)), ts = all.filter(t => t.has), n = ts.filter(t => t.full).length, part = ts.length - n, reg = all.some(t => t.reg), ac = lbRd(page, r).ac;
   if (Object.keys(ac).length) ts.push({f:msOf(ac.f), at:msOf(ac.at)});
   const f = ts.map(t => t.f || t.at).filter(isNum), at = ts.map(t => t.at || t.f).filter(isNum);
-  return {n, of:us.length, any:ts.length > 0, w: f.length ? lbWhen({f:Math.min(...f), at:Math.max(...at)}, date, p) : null};
+  return {n, part, of:us.length, any:ts.length > 0, reg, show:ts.length > 0 || reg, w: f.length ? lbWhen({f:Math.min(...f), at:Math.max(...at)}, date, p) : null};
 }
-const lbSumAr = s => !s.any ? "ما انكتبت" : (!s.w ? "بدون وقت محفوظ" : !s.w.b ? lbWhenAr(s.w) : `انكتبت من <bdi dir="ltr">${esc(s.w.a)}</bdi> إلى <bdi dir="ltr">${esc(s.w.b)}</bdi>`) + ` · <bdi dir="ltr">${s.n}/${s.of}</bdi> مقطرات`;
+const lbSumAr = s => !s.any ? "ما انكتبت" + (s.reg ? " (الموجود أرقام القراءات العادية بس)" : "") : (!s.w ? "بدون وقت محفوظ" : !s.w.b ? lbWhenAr(s.w) : `انكتبت من <bdi dir="ltr">${esc(s.w.a)}</bdi> إلى <bdi dir="ltr">${esc(s.w.b)}</bdi>`) + ` · <bdi dir="ltr">${s.n}/${s.of}</bdi> مقطرات كاملة` + (s.part ? ` · ${s.part} ناقصة` : "");
 const lbNoteT = n => { const at = msOf(n.at); return {f: msOf(n.f) || (isNum(n.o) && at && n.o <= at ? n.o : at), at}; };
 function lbSetPoint(date, p, unit, r){
   let d = date, q = p;
@@ -2859,11 +2909,13 @@ function renderLbForm(page, units, act, force){
   const L2 = S.lb, unit = L2.unit, r = L2.r, e = lbUnit(S.date, L2.p, unit, r, page), [pd, pp] = lbPrevOf(S.date, L2.p);
   let pv = r === 2 ? lbUnit(S.date, L2.p, unit, 1, page) : lbUnit(pd, pp, unit, 2);          // the reading before this one
   if (r === 1 && !pv.any) pv = lbUnit(pd, pp, unit, 1);
-  const w = lbWhen(lbTimes(S.date, L2.p, unit, r, page), S.date, L2.p); $("lb-utime").innerHTML = w ? `<bdi>${unit}</bdi>: ` + lbWhenAr(w) : "";
+  const tm = lbTimes(S.date, L2.p, unit, r, page), w = lbWhen(tm, S.date, L2.p);
+  $("lb-utime").innerHTML = !w ? "" : `<bdi>${unit}</bdi>: ` + (tm.reg ? `ما انكتبت باللوق بوك للحين. الأرقام الملونة من القراءات العادية <bdi dir="ltr">${esc(w.a)}</bdi>.`
+    : lbWhenAr(w) + (tm.full ? "" : " · ناقصة: الليفلات أو نسب الـC.V"));
   let done = 0;
   $("lb-units").innerHTML = [0, 1].map(k => `<div class="ugrid">` + units.slice(k * 4, k * 4 + 4).map(u => {
-    const x = lbTimes(S.date, L2.p, u, r, page); x.any = x.has; if (x.any) done++;
-    return `<button type="button" class="unit${x.any ? " done" : ""}${u === unit ? " sel" : ""}" data-lbu="${u}" aria-pressed="${u === unit}"><span class="uname">${u}</span><span class="ustate">${x.any ? "✓" : ""}</span></button>`;
+    const x = lbTimes(S.date, L2.p, u, r, page); if (x.full) done++;
+    return `<button type="button" class="unit${x.full ? " done" : x.has ? " idle" : ""}${u === unit ? " sel" : ""}" data-lbu="${u}" aria-pressed="${u === unit}"><span class="uname">${u}</span><span class="ustate">${x.full ? "✓" : x.has ? "ناقصة" : ""}</span></button>`;
   }).join("") + `</div>`).join("");
   $("lb-count").textContent = done + "/" + units.length; $("lb-unit").textContent = unit + (r === 2 ? " · 2" : " · 1");
   for (const k of LB_NUM) {
@@ -2894,7 +2946,7 @@ function lbLines(date, p, dcr, whole, r){
   const pair = (e, a, b) => [au(e, a), b === "ab" ? [[au(e, "sa")[0], au(e, "sb")[0]].some(Boolean) ? (au(e, "sa")[0] || "–") + "/" + (au(e, "sb")[0] || "–") : "", false] : au(e, b)];
   const one = (e, t) => [[e.any ? t : "", false]];
   const rows = [
-    ["Time written", DCR_UNITS[dcr - 1].map(u => [[lbWhenEn(lbWhen(lbTimes(date, p, u, r, whole), date, p)), false]])],
+    ["Time written", DCR_UNITS[dcr - 1].map(u => { const t = lbTimes(date, p, u, r, whole); return [[t.has ? lbWhenEn(lbWhen(t, date, p)) : "", false]]; })],
     ["Distillate production (T/Hr, MIGPD)", es.map(e => [au(e, "dp"), [lbMg(e), e.auto.has("dp") && e.auto.has("mg")]])],
     ["1st Stage / Last stage levels (mm)", es.map(e => pair(e, "l1", "l2"))],
     ["Make Up Flow (T/Hr) / Make Up C.V %", es.map(e => pair(e, "mk", "mc"))],
@@ -2921,7 +2973,7 @@ function renderLbTable(page, units){
   for (const r of [1, 2]) {
     const s = lbSum(S.date, S.lb.p, S.lb.dcr, r, page), t = $("lb-table" + r);
     $("lb-th" + r).innerHTML = LB_R[r] + ` <small>${lbSumAr(s)}</small>`;
-    t.parentNode.hidden = !s.any; t.innerHTML = s.any ? lbTable(lbLines(S.date, S.lb.p, S.lb.dcr, page, r), units) : "";
+    t.parentNode.hidden = !s.show; t.innerHTML = s.show ? lbTable(lbLines(S.date, S.lb.p, S.lb.dcr, page, r), units) : "";
   }
 }
 // the shift just before the page shown: when it wrote each reading, and its last note
@@ -2931,7 +2983,7 @@ function renderLbLast(){
   const sh = lbShift(d, p, page), at = lbNotes(page).map(n => lbNoteT(n).at).filter(isNum);
   box.innerHTML = `<b>الشفت اللي قبل: ${sh} · <bdi dir="ltr">${p.toUpperCase()} ${dmy(d)}</bdi></b>` + lbTimeLines(d, p, page) +
     `<span>النوت: ${at.length ? `آخر كتابة <bdi dir="ltr">${esc(lbClock(Math.max(...at), d, p))}</bdi>` : "ما في"}</span>` +
-    ([1, 2].some(r => lbSum(d, p, S.lb.dcr, r, page).any) ? `<button type="button" class="ghost sm" data-lbsee="${lbId(d, p, S.lb.dcr)}" style="align-self:flex-start;margin-top:4px">شوف قراءاته</button>` : "");
+    ([1, 2].some(r => lbSum(d, p, S.lb.dcr, r, page).show) ? `<button type="button" class="ghost sm" data-lbsee="${lbId(d, p, S.lb.dcr)}" style="align-self:flex-start;margin-top:4px">شوف قراءاته</button>` : "");
 }
 const lbTimeLines = (d, p, page) => [1, 2].map(r => `<span>${r === 1 ? "قراءة البداية" : "قراءة النهاية"}: ${lbSumAr(lbSum(d, p, S.lb.dcr, r, page))}</span>`).join("");
 function lbTable(x, units){
@@ -2975,7 +3027,7 @@ function lbBefore(){
   for (let i = 0; i < LB_DAYS * 3 + 2; i++) {
     [d, p] = lbPrevOf(d, p); if (d < addDays(S.date, -LB_DAYS) || !lbMaySee(d)) break;
     const page = lbPage(d, p, S.lb.dcr), src = lbId(d, p, S.lb.dcr), list = lbNotes(page, S.role === "admin").map(n => Object.assign(n, {src}));
-    if (list.length || page.has || [1, 2].some(r => lbSum(d, p, S.lb.dcr, r, page).any)) out.push({d, p, page, s: lbShift(d, p, page), ce: page.ce, list, live: list.filter(n => !n.x), src});
+    if (list.length || page.has || [1, 2].some(r => lbSum(d, p, S.lb.dcr, r, page).show)) out.push({d, p, page, s: lbShift(d, p, page), ce: page.ce, list, live: list.filter(n => !n.x), src});
   }
   return out;
 }
@@ -2986,7 +3038,7 @@ function renderLbFeed(edit){
   // both readings of an earlier shift, drawn when opened; the regular readings are here for two days only
   const reads = (x, i) => { const k = x.src + "|r", open = k in lbOpen ? lbOpen[k] : i === 0;     // the shift just before: open by itself
     return `<details class="lbrd" data-src="${k}"${open ? " open" : ""}><summary>اعرض قراءات الشفت</summary><div>` + (!open ? "" : [1, 2].map(r => { const s = lbSum(x.d, x.p, S.lb.dcr, r, x.page);
-      return `<h3 class="lbrh">${LB_R[r]} <small>${lbSumAr(s)}</small></h3>` + (s.any ? `<div class="scroller"><table class="lbt">${lbTable(lbLines(x.d, x.p, S.lb.dcr, x.page, r), DCR_UNITS[S.lb.dcr - 1])}</table></div>` : ""); }).join("")) + `</div></details>`; };
+      return `<h3 class="lbrh">${LB_R[r]} <small>${lbSumAr(s)}</small></h3>` + (s.show ? `<div class="scroller"><table class="lbt">${lbTable(lbLines(x.d, x.p, S.lb.dcr, x.page, r), DCR_UNITS[S.lb.dcr - 1])}</table></div>` : ""); }).join("")) + `</div></details>`; };
   const html = all.length ? all.map((x, i) => `<details class="lshift" data-src="${x.src}"${(x.src in lbOpen ? lbOpen[x.src] : i === 0) ? " open" : ""}><summary><span class="chip" style="--h:${HUE[x.s]}">${x.s}</span>` +
     `<span class="d" dir="ltr">${x.p.toUpperCase()} · ${dmy(x.d)}</span><span class="hint">${x.live.length} نوت${x.ce ? ` · <bdi>${esc(x.ce)}</bdi>` : ""}</span></summary><div class="ls"><div class="lbtm">${lbTimeLines(x.d, x.p, x.page)}</div>${x.list.length ? lbRead(x.list, edit, x.d, x.p) : ""}${reads(x, i)}</div></details>`).join("")
     : `<p class="hint">${S.lb.loaded ? "ما في شي من الشفتات اللي قبل." : "يحمّل…"}</p>`;
@@ -2999,7 +3051,7 @@ function renderLbFeed(edit){
 /* ---------- saving ---------- */
 // k/i: the part that changes (see w above); v: only the boxes that changed. Sent a moment after typing stops.
 function lbPut(k, i, v){
-  if (!canEditLb()) { renderLb(true); return; }
+  if (!canEditLb()) { if (S.role === "shift") toast("خلص وقت الكتابة، وآخر شي كتبته ما انحفظ."); renderLb(true); return; }
   const date = S.date, p = S.lb.p, dcr = S.lb.dcr, id = lbId(date, p, dcr), key = id + "|" + k + "|" + i;
   LP[key] = {id, date, p, dcr, k, i, s: S.role === "admin" ? lbShift(date, p, lbPage(date, p, dcr)) : S.shift, v: Object.assign({}, LP[key] && LP[key].v, v)};
   clearTimeout(lbT); lbT = setTimeout(lbSaveNow, 600);
@@ -3032,6 +3084,8 @@ async function lbDoSave(){
     }
     const what = "Log Book " + ({u:x.i, n:"(نوت)", c:"Common", b:"BVP", h:"Charge Eng."}[x.k[0]] + (x.k[1] === "2" ? " · نهاية الشفت" : "")) + " (" + x.date + " " + x.p.toUpperCase() + ")";
     const p = safeSet("lb", x.id, data, "lb|" + key);
+    const was = !stored ? null : x.k === "h" ? stored : x.k === "n" ? (stored.notes || {})[x.i] : /^u/.test(x.k) ? (stored[LB_PART[x.k]] || {})[x.i] : stored[LB_PART[x.k]];
+    lbLogWrite(x, was, v);
     if (S.lb.key.startsWith(S.date)) S.lb.docs[x.id] = deepMerge(stored || {}, lbSoon(data));   // shown until the snapshot arrives
     delete LP[key];
     jobs.push(commit(p, what).then(how => lbSay(how === "ok" ? "انحفظت ✓" : "انحفظت على الجهاز، وبترتفع أول ما يرجع النت.", "good", msg),
@@ -3107,7 +3161,7 @@ function printLb(){
     `<div class="r">Date: <u>${dmy(date)}</u> ${esc(day)}<br>Charge Eng: <u>${esc(page.ce)}</u></div></div>`;
   const foot = `<div class="pf"><span>Reading · Log Book</span><span>Printed ${dmy(ymd(kw()))} ${hm(nowMs())}</span></div></section>`;
   // a page for each reading that was written (an empty first one when there is none)
-  const rs = [1, 2].filter(r => lbSum(date, p, dcr, r, page).any); if (!rs.length) rs.push(1);
+  const rs = [1, 2].filter(r => lbSum(date, p, dcr, r, page).show); if (!rs.length) rs.push(1);
   let h = rs.map(r => { const x = lbLines(date, p, dcr, page, r), g = lbSum(date, p, dcr, r, page).w, w = g ? g.a + (g.b ? "–" + g.b : "") : "";
     return head("DCR LOG BOOK · " + LB_REN[r].toUpperCase() + (w ? " · " + w : "")) + `<table class="nt"><colgroup><col style="width:24%">` + units.map(() => `<col style="width:4.75%"><col style="width:4.75%">`).join("") + `</colgroup><thead><tr><th class="dsc">Description</th>` +
     units.map(u => `<th colspan="2">${u}</th>`).join("") + `</tr></thead><tbody>` +
@@ -3189,10 +3243,12 @@ function wireLb(){
 /* ---------- supervisor readings (admin only) ---------- */
 // sup/<date>_<dcr> = {date, month, dcr, u:{D5A:{"Ti-101": 26, …}}}
 const SUP_TAGS = ["Ti-101", "Pi-101", "TR-104", "PI-102", "Ti-301", "FI-611", "FI-612"];
-const supTimers = {};
+// typed and not sent yet, by "date|unit": {date, dcr, u, v: {tag: number or null}, bad: {tag: 1}, timer}. The date is the one of
+// the boxes on screen, and only the boxes that were typed in are written.
+const supPend = {};
 function subscribeSup(){
   if (unsubSup) { try { unsubSup(); } catch (e) {} unsubSup = null; }
-  S.sup.docs = {};
+  S.sup.docs = {}; renderSup();
   if (!db || S.role !== "admin" || !S.date) return;
   const date = S.date;
   unsubSup = FB.onSnapshot(FB.query(FB.collection(db, "sup"), FB.where("date", "==", date)), snap => {
@@ -3215,22 +3271,38 @@ function renderSup(force){
   }
   for (const u of DCR_UNITS[dcr - 1]) SUP_TAGS.forEach((t, i) => {
     const el = $("sv-" + u + "-" + i);
-    if (el !== a && !supTimers[u]) el.value = fmt(supVal(dcr, u, t));
+    const P = supPend[S.date + "|" + u], own = P && (t in P.v || t in P.bad);
+    if (!own && el !== a) { el.value = fmt(supVal(dcr, u, t)); el.classList.remove("bad"); }
+    else if (own && t in P.v && el !== a) el.value = fmt(P.v[t]);
   });
 }
 function supMsg(t, kind){ const el = $("sup-msg"); el.textContent = t; el.classList.toggle("good", kind === "good"); el.classList.toggle("note", kind === "note"); el.classList.toggle("bad", kind === "bad"); }
-async function supSave(u){
-  clearTimeout(supTimers[u]); delete supTimers[u];
+function supType(el){
+  latinize(el);
+  const [date, dcr] = $("sup-grid").dataset.for.split("|"), u = el.dataset.u, tag = SUP_TAGS[Number(el.dataset.i)], key = date + "|" + u, r = normNum(el.value);
+  const P = supPend[key] = supPend[key] || {date, dcr: Number(dcr), u, v: {}, bad: {}, timer: 0};
+  el.classList.toggle("bad", !r.ok);
+  if (r.ok) { P.v[tag] = r.v; delete P.bad[tag]; } else { P.bad[tag] = 1; delete P.v[tag]; }
+  clearTimeout(P.timer); P.timer = setTimeout(() => supSave(key), 700); supMsg("يحفظ…", "note");
+}
+async function supSave(key){
+  const P = supPend[key]; if (!P) return;
+  clearTimeout(P.timer);
   if (!db || S.role !== "admin") return;
-  const dcr = dcrOf(u), date = S.date, vals = {};
-  for (let i = 0; i < SUP_TAGS.length; i++) {
-    const r = normNum($("sv-" + u + "-" + i).value);
-    if (!r.ok) { supMsg(u + " " + SUP_TAGS[i] + ": القيمة مو رقم.", "bad"); return; }
-    vals[SUP_TAGS[i]] = r.v;
+  const v = P.v, bad = Object.keys(P.bad)[0]; P.v = {}; P.timer = 0; if (!bad) delete supPend[key];
+  if (Object.keys(v).length) {
+    const data = {date:P.date, month:monthOf(P.date), dcr:P.dcr, u:{[P.u]:v}};
+    try { const how = await commit(safeSet("sup", P.date + "_" + P.dcr, data, "sup|" + P.date + "|" + P.u), "قراءة المشرف " + P.u); supMsg(how === "ok" ? "انحفظت " + P.u + " ✓" : "انحفظت على الجهاز.", "good"); }
+    catch (e) { supMsg("ما انحفظت " + P.u + ".", "bad"); }
   }
-  const data = {date, month:monthOf(date), dcr, u:{[u]:vals}};
-  try { const how = await commit(safeSet("sup", date + "_" + dcr, data, "sup|" + date + "|" + u), "قراءة المشرف " + u); supMsg(how === "ok" ? "انحفظت " + u + " ✓" : "انحفظت على الجهاز.", "good"); }
-  catch (e) { supMsg("ما انحفظت " + u + ".", "bad"); }
+  if (bad) supMsg(P.u + " " + bad + ": القيمة مو رقم.", "bad");
+}
+const supDirty = () => Object.keys(supPend).some(k => Object.keys(supPend[k].v).length);
+// before moving to another date, section or tab: send what is typed. A box that is not a number stays open for correction.
+function supFlush(){ return Promise.all(Object.keys(supPend).map(supSave)); }
+function supLeave(){
+  if (Object.values(supPend).some(P => Object.keys(P.bad).length)) { toast("في خانة قيمتها مو رقم. صحّحها أو امسحها أول."); return false; }
+  supFlush(); return true;
 }
 function supText(){
   const dcr = S.sup.dcr, line = "___________________________________________";
@@ -3244,13 +3316,9 @@ function supText(){
 }
 function wireSup(){
   const on = (id, ev, fn) => $(id).addEventListener(ev, fn);
-  on("seg-supdcr", "click", ev => { const b = ev.target.closest("button[data-supdcr]"); if (!b) return; S.sup.dcr = Number(b.getAttribute("data-supdcr")); renderSup(true); });
-  on("sup-grid", "input", ev => {
-    const el = ev.target; if (!el.dataset || !el.dataset.u) return;
-    latinize(el); const u = el.dataset.u;
-    clearTimeout(supTimers[u]); supTimers[u] = setTimeout(() => supSave(u), 700); supMsg("يحفظ…", "note");
-  });
-  on("sup-grid", "change", ev => { const u = ev.target.dataset && ev.target.dataset.u; if (u && supTimers[u]) supSave(u); });
+  on("seg-supdcr", "click", ev => { const b = ev.target.closest("button[data-supdcr]"); if (!b || !supLeave()) return; S.sup.dcr = Number(b.getAttribute("data-supdcr")); renderSup(true); });
+  on("sup-grid", "input", ev => { if (ev.target.dataset && ev.target.dataset.u) supType(ev.target); });
+  on("sup-grid", "change", ev => { const u = ev.target.dataset && ev.target.dataset.u; if (u) supSave($("sup-grid").dataset.for.split("|")[0] + "|" + u); });
   on("sup-copy", "click", async () => {
     try { await navigator.clipboard.writeText(supText()); supMsg("انسخت. الصقها بالواتساب.", "good"); }
     catch (e) { supMsg("المتصفح ما سمح بالنسخ.", "bad"); }
@@ -3295,17 +3363,17 @@ async function exportBackup(){
   if (!db || S.role !== "admin") return;
   const btn = $("x-backup"); btn.disabled = true; xmsg("يجهز النسخة…"); $("bk-get").disabled = true;
   try {
-    const out = {app:"Reading", at:new Date(nowMs()).toISOString(), collections:{}};
+    const out = {app:"Reading", at:new Date(nowMs()).toISOString(), collections:{}}, missed = [];
     for (const c of BACKUP_COLS) {
       const docs = {};
       try { const snap = await FB.getDocs(FB.collection(db, c)); snap.forEach(d => { docs[d.id] = plain(d.data()); }); }
-      catch (e) { if (c === "sheets" || c === "night" || c === "config") throw e; }
+      catch (e) { if (["sheets", "night", "sup", "lb", "config"].includes(c)) throw e; missed.push(c); }
       out.collections[c] = docs;
     }
     const url = URL.createObjectURL(new Blob([JSON.stringify(out)], {type:"application/json"}));
     const a = document.createElement("a"); a.href = url; a.download = "Reading-backup-" + ymd(kw()) + ".json"; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
-    xmsg("نزلت النسخة الاحتياطية: " + Object.keys(out.collections.sheets).length + " ورقة.", true);
+    xmsg("نزلت النسخة الاحتياطية: " + Object.keys(out.collections.sheets).length + " ورقة، " + Object.keys(out.collections.lb).length + " صفحة Log Book." + (missed.length ? " ما انقرت: " + missed.join("، ") + ". نزّلها مرة ثانية." : ""), !missed.length);
     S.cfg.lastBackup = nowMs(); renderBackupNote(); $("bk-msg").textContent = "";
     commit(FB.setDoc(FB.doc(db, "config", "main"), {lastBackup: FB.serverTimestamp()}, {merge:true}), "وقت آخر نسخة احتياطية").catch(() => {});
     return true;
@@ -3314,7 +3382,7 @@ async function exportBackup(){
 }
 
 /* ---------- edit log (written by every account, read by the admin only) ---------- */
-// log/<id> = {date, month, kind: sheet | night | del, unit, slot, ch:[{k, a: before, b: after}], by, s, t0, at}
+// log/<id> = {date, month, kind: sheet | night | del | lb, unit, slot, ch:[{k, a: before, b: after}], by, s, t0, at}
 // The form remembers the values it opened with; while the same form stays open, later saves update the same
 // entry, so one sitting of typing is one line per box: from what was there to what is there now.
 const LOGB = {form:{v:null, swt:null, id:"", t:0}, night:{v:null, swt:null, id:"", t:0}};
@@ -3334,12 +3402,30 @@ function logWrite(which, info, ch){
   const create = !b.id; if (create) { b.id = newLogId(); b.t = Date.now(); }
   logPut(b.id, create, info, ch);
 }
+// The Log Book: what was there before and what is there now, for each part (a distiller, the common lines, a note …).
+// Saves a few minutes apart are one entry; writing a box for the first time is not a change.
+const LBLOG = {};
+function lbLogWrite(x, old, v){
+  const key = x.id + "|" + x.k + "|" + x.i, now = Date.now(); let L = LBLOG[key];
+  if (!L || now - L.last > 5 * 60000 || now - L.t > 20 * 60000) L = LBLOG[key] = {t: now, last: now, id: "", a: {}, b: {}};
+  L.last = now;
+  for (const k in v) { if (!(k in L.a)) L.a[k] = old && old[k] !== undefined ? old[k] : null; L.b[k] = v[k]; }
+  const has = z => z !== null && z !== "" && z !== undefined;
+  const ch = Object.keys(L.b).filter(k => k !== "x" && has(L.a[k]) && L.a[k] !== L.b[k]).map(k => ({k, a: L.a[k], b: has(L.b[k]) ? L.b[k] : null}));
+  if (v.x || L.b.x) ch.push({k: "x", a: String((old && old.t) || ""), b: null});
+  if (!ch.length && !L.id) return;
+  const create = !L.id; if (create) L.id = newLogId();
+  const r = x.k === "n" || x.k === "h" ? "" : x.k[1] === "2" ? "2" : "1";
+  logPut(L.id, create, {date: x.date, kind: "lb", unit: x.k[0] === "u" ? x.i : "DCR" + x.dcr, slot: x.p + r, s: x.s}, ch);
+}
+const lbLogSlot = x => (x || "")[0] ? "LB " + x[0].toUpperCase() + (x[1] === "1" ? " بداية" : x[1] === "2" ? " نهاية" : "") : "";
 function logOnce(info, ch){ if (db && S.role && ch.length) logPut(newLogId(), true, info, ch); }
 const accName = a => a === "admin" ? "المشرف" : (/^[12][a-z]$/.test(a || "") ? a[1].toUpperCase() + " · DCR " + a[0] : "?");
 function itemName(kind, k){
   if (k === "swt") return "Sea Water Temperature";
   if (k === "swi") return "S.W Inlet Temp (00:00)";
   if (kind === "night") { const f = NIGHT_FIELDS.find(x => x[0] === k); return f ? f[1] : k; }
+  if (kind === "lb") return k === "x" ? "نوت انمسحت" : UNITS.includes(k) ? "BVP " + k : LB_NAME[k] || k;
   const it = ITEMS.find(x => String(x[0]) === k); return it ? it[0] + " " + it[1] + " " + codeOf(it[0]) : k;
 }
 async function loadLog(){
@@ -3365,13 +3451,13 @@ async function loadLog(){
 function renderLog(){
   seg("seg-logmode", [{k:"date", t:"ورقة " + ltr(dmy(S.date || todaySheet()))}, {k:"recent", t:"آخر التعديلات"}], S.log.mode, "logmode");
   const when = ms => isNum(ms) ? dmy(ymd(kw(ms))).slice(0, 5) + " " + hm(ms) : "";
-  const v = x => isNum(x) ? fmt(x) : "—";
+  const v = x => isNum(x) ? fmt(x) : typeof x === "string" && x ? LB_TXT[x] || x : "—";
   $("log-table").innerHTML = `<thead><tr><th>وقت التعديل</th><th>الحساب</th><th>الورقة</th><th>المقطرة</th><th>الوقت</th><th>البند</th><th>من</th><th>إلى</th></tr></thead><tbody>` +
-    S.log.rows.map(r => `<tr><td dir="ltr">${esc(when(r.at))}</td><td>${esc(accName(r.by))}</td><td dir="ltr">${esc(r.date ? dmy(r.date) : "")}</td><td>${esc(r.unit || "")}</td>` +
-      `<td>${r.kind === "night" ? "Night" : esc(SLOT_LABEL[r.slot] || "")}</td>` +
+    S.log.rows.map(r => `<tr><td dir="ltr">${esc(when(r.at))}</td><td>${esc(accName(r.by))}</td><td dir="ltr">${esc(r.date ? dmy(r.date) : "")}</td><td>${esc((r.unit || "").replace(/^DCR(?=\d)/, "DCR "))}</td>` +
+      `<td>${r.kind === "night" ? "Night" : r.kind === "lb" ? esc(lbLogSlot(r.slot)) : esc(SLOT_LABEL[r.slot] || "")}</td>` +
       (r.kind === "del"
         ? `<td class="it">القراءة كاملة</td><td class="old"><details><summary>${r.all.length} خانة</summary><div dir="ltr">${r.all.map(c => esc(c.k + ": " + v(c.a))).join(" · ")}</div></details></td><td class="new">مسح</td>`
-        : `<td class="it">${esc(itemName(r.kind, r.k))}</td><td class="old">${esc(v(r.a))}</td><td class="new">${esc(v(r.b))}</td>`) + `</tr>`).join("") + `</tbody>`;
+        : `<td class="it">${esc(itemName(r.kind, r.k))}</td><td class="old" dir="auto">${esc(v(r.a))}</td><td class="new" dir="auto">${esc(r.k === "x" ? "مسح" : v(r.b))}</td>`) + `</tr>`).join("") + `</tbody>`;
 }
 
 /* ---------- archive: a saved copy of every month (admin) ---------- */
@@ -3380,11 +3466,12 @@ function renderLog(){
 const byId = (a, b) => a.id < b.id ? -1 : (a.id > b.id ? 1 : 0);
 async function monthLive(month){
   const out = {};
-  await Promise.all(["sheets", "night", "sup"].map(async c => {
+  await Promise.all(["sheets", "night", "sup", "lb"].map(async c => {
     const snap = await FB.getDocs(FB.query(FB.collection(db, c), FB.where("month", "==", month))), list = [];
     snap.forEach(d => list.push({id:d.id, x:plainMs(d.data())}));
     out[c] = list.sort(byId).map(y => y.x);
   }));
+  if (!out.lb.length) delete out.lb;                          // months from before the Log Book keep their fingerprint
   return out;
 }
 async function monthArchived(month){
@@ -3392,7 +3479,7 @@ async function monthArchived(month){
   snap.forEach(d => { const x = d.data(); if (x && Number.isInteger(x.k) && typeof x.d === "string") parts[x.k] = x.d; });
   if (!parts.length || parts.some(p => p === undefined)) return null;
   const data = await unpackMonth(parts);
-  return data && Array.isArray(data.sheets) ? {sheets:data.sheets, night:data.night || [], sup:data.sup || []} : null;
+  return data && Array.isArray(data.sheets) ? {sheets:data.sheets, night:data.night || [], sup:data.sup || [], ...(data.lb ? {lb:data.lb} : {})} : null;
 }
 // what a month's files are made from: the readings as they are now, or the saved copy if they are gone
 async function monthData(month){
@@ -3400,7 +3487,7 @@ async function monthData(month){
   if (live.sheets.length || live.night.length) return live;
   return (await monthArchived(month)) || live;
 }
-const hasData = d => !!d && (d.sheets.length || d.night.length || d.sup.length);
+const hasData = d => !!d && (d.sheets.length || d.night.length || d.sup.length || (d.lb || []).length);
 async function saveArchive(month, data, old){
   const parts = await packMonth(data), cov = monthCoverage(month, data.sheets, data.night);
   let nn = 0; for (const dt in cov.night) nn += Object.keys(cov.night[dt]).length;
@@ -3683,7 +3770,7 @@ const liveFresh = (x, now) => !!x && typeof x.a === "string" && isNum(msOf(x.t))
 // duty periods counted from 07:00, 1 Jan 1970 (Kuwait time), as in firestore.rules
 const periodNo = ms => Math.floor((Math.floor((ms + 10800000) / 60000) - 420) / 480);
 // a shift in its 10 minutes after duty still holds its own period's seat
-function seatP(){ const now = nowMs(); return periodNo(S.role === "shift" && duty().shift !== S.shift ? now - 600000 : now); }
+function seatP(){ const now = nowMs(); return periodNo(S.role === "shift" && dutyNow().shift !== S.shift ? now - 600000 : now); }
 const pubFresh = (x, now) => !!x && isNum(msOf(x.t)) && now - msOf(x.t) < LIVE_STALE && x.p === periodNo(now);
 // seats of a DCR held now by the shift on duty (sign-in page); skipMine: not the one this device held last
 function pubCount(n, skipMine){
@@ -3729,6 +3816,7 @@ async function liveSet(id){
 // Take a seat for the signed-in account: this device's own seat first, then a free one.
 // "ok", "full", or "offline" (no network: the app opens and the seat is taken when it returns).
 async function claimLive(){
+  if (S.role === "shift" && duty().grace) return "ok";
   L.key = S.role === "admin" ? "admin" : S.dcr;
   L.acct = S.role === "admin" ? "admin" : S.dcr + S.shift.toLowerCase();
   L.slot = "";
@@ -3752,14 +3840,14 @@ async function claimLive(){
 function startBeat(){ stopBeat(); L.beat = setInterval(beat, LIVE_BEAT); }
 function stopBeat(){ clearInterval(L.beat); L.beat = 0; }
 async function beat(){
-  if (!db || !S.role || L.beating) return;
+  if (!db || !S.role || L.beating || (S.role === "shift" && duty().grace)) return;    // after duty the seats are the next shift's
   L.beating = true;
   try {
     if (!L.slot) { const r = await claimLive(); if (r === "full") return seatLost(); return; }
     await liveSet(L.slot);
   } catch (e) {
     if (e && e.code === "permission-denied") {                 // the seat was taken while this device was away
-      if (S.role === "shift" && duty().shift !== S.shift) return;   // end of duty: endShift signs out
+      if (S.role === "shift" && dutyNow().shift !== S.shift) return;   // end of duty: endShift signs out
       L.slot = ""; const r = await claimLive(); if (r === "full") seatLost();
     }
   } finally { L.beating = false; }
@@ -3780,6 +3868,7 @@ async function flushWrites(){
     if (S.form.dirty || S.form.swtDirty) await saveNow().catch(() => {});
     if (S.night.dirty || S.night.swiDirty) await nightSaveNow().catch(() => {});
     if (lbDirty()) await lbSaveNow().catch(() => {});
+    if (supDirty()) await supFlush().catch(() => {});
     if (!db || typeof FB.waitForPendingWrites !== "function") return true;
     return "ok" === await Promise.race([FB.waitForPendingWrites(db).then(() => "ok", () => "err"), sleep(FLUSH_MS).then(() => "slow")]);
   } finally { S.flushing = false; renderNotice(); }
@@ -3822,7 +3911,7 @@ async function clearDeviceCache(){
     try { await Promise.race([FB.clearIndexedDbPersistence(d), sleep(3000)]); } catch (e) {}
   }
   for (const k of lsKeys()) if (k.startsWith("dcr.") && !LS_KEEP.test(k)) { try { localStorage.removeItem(k); } catch (e) {} }
-  try { if (window.caches) for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
+  try { if (window.caches) for (const k of await caches.keys()) if (!k.startsWith("reading-shell")) await caches.delete(k); } catch (e) {}   // the shell is the program's own files, no readings
 }
 // Wrong passwords: after 5 in a row this device waits 1 minute, then 2, 4 … up to 15 (Firebase limits on its side too).
 function failRec(){ try { const f = JSON.parse(ls("dcr.fail") || "{}"); return f && typeof f === "object" ? f : {}; } catch (e) { return {}; } }
@@ -4045,10 +4134,10 @@ function wire(){
   on("seg-logmode", "click", ev => { const k = pressed(ev, "logmode"); if (!k || k === S.log.mode) return; S.log.mode = k; S.log.rows = []; renderLog(); loadLog(); });
   on("log-refresh", "click", loadLog);
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) { if (S.form.dirty || S.form.swtDirty) saveNow(); if (S.night.dirty || S.night.swiDirty) nightSaveNow(); if (lbDirty()) lbSaveNow(); return; }   // store at once when the page is put away
+    if (document.hidden) { if (S.form.dirty || S.form.swtDirty) saveNow(); if (S.night.dirty || S.night.swiDirty) nightSaveNow(); if (lbDirty()) lbSaveNow(); supFlush(); return; }   // store at once when the page is put away
     if (!idleOut()) { applyClock(false); if (S.role) beat(); }
   });
-  window.addEventListener("pagehide", () => { if (S.form.dirty || S.form.swtDirty) saveNow(); if (S.night.dirty || S.night.swiDirty) nightSaveNow(); if (lbDirty()) lbSaveNow(); });
+  window.addEventListener("pagehide", () => { if (S.form.dirty || S.form.swtDirty) saveNow(); if (S.night.dirty || S.night.swiDirty) nightSaveNow(); if (lbDirty()) lbSaveNow(); supFlush(); });
   for (const name of ["pointerdown", "keydown", "input", "wheel", "touchstart"]) document.addEventListener(name, onActivity, {capture:true, passive:true});
 }
 
@@ -4087,12 +4176,12 @@ async function boot(){
 }
 // A new version on the site: the page reloads by itself when nothing is being typed or saved
 // (an app added to the iPhone home screen otherwise keeps the old page).
-const APP_V = "20261227a";
+const APP_V = "20261227b";
 async function checkVersion(){
   try {
     const v = (await (await fetch("version.txt?" + Date.now(), {cache: "no-store"})).text()).trim();
     if (!/^\d{8}[a-z]?$/.test(v) || v === APP_V) return;
-    const busy = S.form.dirty || S.form.swtDirty || S.form.saving || S.night.dirty || S.night.swiDirty || S.night.saving || lbBusy();
+    const busy = S.form.dirty || S.form.swtDirty || S.form.saving || S.night.dirty || S.night.swiDirty || S.night.saving || lbBusy() || supDirty();
     // at most once every 3 minutes, so a page still cached on the way never reloads in a loop
     let last = 0; try { last = Number(sessionStorage.getItem("reloadAt")) || 0; } catch (e) {}
     if (busy || Date.now() - last < 180000) return;
@@ -4104,6 +4193,14 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) chec
 setInterval(checkVersion, 5 * 60000);
 boot();
 checkVersion();
+// The program's own files are kept on the device (sw.js), so it opens without a network. The page tells it which files it uses.
+if ("serviceWorker" in navigator) window.addEventListener("load", () => setTimeout(async () => {
+  try {
+    await navigator.serviceWorker.register("sw.js"); const reg = await navigator.serviceWorker.ready;
+    const urls = performance.getEntriesByType("resource").map(x => x.name).filter(u => /^https?:/.test(u) && !/version\.txt|[?&]clock=/.test(u));
+    reg.active.postMessage({keep: [location.origin + location.pathname].concat(urls)});
+  } catch (e) {}
+}, 4000));
 </script>
 </body>
 </html>

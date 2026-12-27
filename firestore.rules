@@ -28,9 +28,10 @@ service cloud.firestore {
       return isAdmin() || (isDcr1() && g <= 1) || (isDcr2() && g >= 2);
     }
 
-    // ---------- جدول الشفتات 2026 (محطة الدوحة الغربية) ----------
+    // ---------- جدول الشفتات (محطة الدوحة الغربية) ----------
     // M من 7:00 إلى 15:00، A من 15:00 إلى 23:00، N من 23:00 إلى 7:00 بتوقيت الكويت.
-    // دورة 5 أيام (M, A, N, OFF, OFF) تبدأ 15-01-2026 (اليوم رقم 20468 من 1970).
+    // دورة 5 أيام (M, A, N, OFF, OFF) محسوبة من 15-01-2026 (اليوم رقم 20468 من 1970)،
+    // وتتكرر لحالها بدون نهاية: كل سنة تكمل على اللي قبلها.
     // نفس الجدول موجود في index.html.
 
     // الدقايق من 1970 بتوقيت الكويت، والعد يبدا الساعة 7:00 (أول فترة M)
@@ -406,6 +407,17 @@ service cloud.firestore {
 
     // ---------- سجل التعديلات: كل حساب يكتب تعديلاته باسمه، والمشرف بس يقراه، ومحد يمسحه ----------
     // log/<id> = {date, month, kind, unit, slot, ch:[{k, a, b}], by, s, t0, at}
+    // kind: sheet و night و del و lb (Log Book: unit المقطرة أو DCR1 / DCR2 للمشترك والنوت، و slot الفترة ورقم القراءة مثل m1).
+    // الشفت يكتب بالسجل وهو على الدوام بس (وبعده 10 دقايق)، لورقة دوامه ولمقطرات قسمه بس
+    function logDuty(m) {
+      return onDuty(m) && request.resource.data.date.matches(dayRe(m));
+    }
+    function logMine() {
+      let u = request.resource.data.unit;
+      return isAdmin()
+        || (((isDcr1() && (u == 'DCR1' || u in dcrUnits(1))) || (isDcr2() && (u == 'DCR2' || u in dcrUnits(2))))
+          && (logDuty(nowMin()) || logDuty(nowMin() - 10)));
+    }
     // نفس السطر يتحدث وهو مفتوح (30 دقيقة من أول ما انكتب، ومن نفس الحساب بس)
     function logValid(id) {
       let d = request.resource.data;
@@ -416,9 +428,10 @@ service cloud.firestore {
         && dateOk(d)
         && d.by == acct()
         && d.at == request.time
-        && d.kind in ['sheet', 'night', 'del']
-        && d.unit in ['D1A', 'D1B', 'D2A', 'D2B', 'D3A', 'D3B', 'D4A', 'D4B', 'D5A', 'D5B', 'D6A', 'D6B', 'D7A', 'D7B', 'D8A', 'D8B']
-        && d.slot in ['', '0800', '1200', '1600', '2000', '0100', '0500']
+        && d.kind in ['sheet', 'night', 'del', 'lb']
+        && (d.unit in dcrUnits(1) || d.unit in dcrUnits(2) || (d.kind == 'lb' && d.unit in ['DCR1', 'DCR2']))
+        && (d.kind == 'lb' ? d.slot.matches('^[man][12]?$') : d.slot in ['', '0800', '1200', '1600', '2000', '0100', '0500'])
+        && logMine()
         && d.ch is list
         && d.ch.size() <= 40
         && d.s is string

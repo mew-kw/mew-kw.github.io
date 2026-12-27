@@ -48,12 +48,12 @@ $("go").addEventListener("click", async () => {
     if (m[3]) m[3].initializeAppCheck(app, {provider: new m[3].ReCaptchaEnterpriseProvider(CFG.appCheckKey), isTokenAutoRefreshEnabled: true});
     const auth = FB.initializeAuth(app, {persistence: FB.inMemoryPersistence}), db = FB.getFirestore(app);
     await FB.signInWithEmailAndPassword(auth, "admin@" + DOMAIN, pass);
-    const out = {app: "Reading", at: new Date().toISOString(), collections: {}};
+    const out = {app: "Reading", at: new Date().toISOString(), collections: {}}, missed = [];
     let n = 0;
     for (const c of COLS) {
       const docs = {};
       try { const snap = await FB.getDocs(FB.collection(db, c)); snap.forEach(d => { docs[d.id] = plain(d.data()); n++; }); }
-      catch (e) { if (c === "sheets" || c === "config") throw e; }
+      catch (e) { if (["sheets", "night", "sup", "lb", "config"].includes(c)) throw e; missed.push(c); }
       out.collections[c] = docs;
     }
     const d = new Date(), p = x => String(x).padStart(2, "0");
@@ -61,7 +61,7 @@ $("go").addEventListener("click", async () => {
     a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], {type: "application/json"}));
     a.download = "Reading-backup-" + d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + ".json";
     document.body.appendChild(a); a.click(); a.remove();
-    say("نزل الملف: " + Object.keys(out.collections.sheets).length + " ورقة، " + n + " مستند. احفظه بمكان آمن.");
+    say("نزل الملف: " + Object.keys(out.collections.sheets).length + " ورقة، " + n + " مستند، منها " + Object.keys(out.collections.lb).length + " صفحة Log Book. احفظه بمكان آمن." + (missed.length ? " ما انقرت: " + missed.join("، ") + ". نزّلها مرة ثانية." : ""));
     // the weekly reminder in the app counts from here
     await FB.setDoc(FB.doc(db, "config", "main"), {lastBackup: FB.serverTimestamp()}, {merge: true}).catch(() => {});
     await FB.signOut(auth).catch(() => {});
